@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stock Manager — Inventory & Store Ledger</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Auth Screen -->
+  <div id="auth-screen" class="auth-wrapper">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="brand-mark">SM</div>
+        <h1>Stock Manager</h1>
+        <p class="muted">Welcome back, sign in to continue.</p>
+      </div>
+
+      <form id="auth-form" class="stack">
+        <label class="field">
+          <span>Email</span>
+          <input type="email" id="auth-email" required autocomplete="email" placeholder="owner@store.com" />
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input type="password" id="auth-password" required minlength="6" autocomplete="current-password" placeholder="••••••••" />
+        </label>
+        <p id="auth-error" class="form-error hidden" role="alert"></p>
+        <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-full">Sign In</button>
+      </form>
+
+      <div class="divider"><span>or</span></div>
+
+      <button type="button" id="google-signin-btn" class="btn btn-outline btn-full">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+          <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+        </svg>
+        Continue with Google
+      </button>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-brand">
+          <div class="brand-mark small">SM</div>
+          <div>
+            <span class="brand-title">Stock Manager</span>
+            <span class="sync-pill" id="sync-status"><span class="dot"></span> Live</span>
+          </div>
+        </div>
+
+        <nav class="nav-tabs" aria-label="Main navigation">
+          <button type="button" class="nav-tab active" data-view="dashboard">Dashboard</button>
+          <button type="button" class="nav-tab" data-view="products">Products</button>
+          <button type="button" class="nav-tab" data-view="transactions">Transactions</button>
+        </nav>
+
+        <div class="topbar-user">
+          <span id="user-display" class="user-email"></span>
+          <button type="button" id="signout-btn" class="btn btn-ghost btn-sm">Sign Out</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Dashboard View -->
+      <section id="view-dashboard" class="view active">
+        <div class="section-head">
+          <div>
+            <h2>Store Overview</h2>
+            <p class="muted" id="overview-subtitle">Performance for the last 24 hours &amp; current stock health</p>
+          </div>
+          <div class="timeframe-bar" role="group" aria-label="Time frame">
+            <button type="button" class="tf-btn active" data-tf="1">24h</button>
+            <button type="button" class="tf-btn" data-tf="3">3D</button>
+            <button type="button" class="tf-btn" data-tf="7">7D</button>
+            <button type="button" class="tf-btn" data-tf="30">30D</button>
+            <button type="button" class="tf-btn" data-tf="365">1Y</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <article class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Sales</span>
+              <span class="trend-pill neutral" id="trend-sales">—</span>
+            </div>
+            <strong class="kpi-value" id="kpi-sales">0.00</strong>
+            <div class="kpi-spark" id="spark-sales"></div>
+            <span class="kpi-sub" id="kpi-sales-sub">0 sales</span>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Expenses</span>
+              <span class="trend-pill neutral" id="trend-expenses">—</span>
+            </div>
+            <strong class="kpi-value" id="kpi-expenses">0.00</strong>
+            <div class="kpi-spark" id="spark-expenses"></div>
+            <span class="kpi-sub" id="kpi-expenses-sub">0 expenses</span>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Net Profit</span>
+              <span class="trend-pill neutral" id="trend-profit">—</span>
+            </div>
+            <strong class="kpi-value" id="kpi-profit">0.00</strong>
+            <div class="kpi-spark" id="spark-profit"></div>
+            <span class="kpi-sub" id="kpi-profit-sub">Gross profit: 0.00</span>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Low Stock Alerts</span>
+              <span class="trend-pill neutral" id="trend-stock">Live</span>
+            </div>
+            <strong class="kpi-value" id="kpi-low-stock">0</strong>
+            <div class="stock-health-bar" aria-hidden="true">
+              <div class="stock-health-fill" id="stock-health-fill"></div>
+            </div>
+            <span class="kpi-sub" id="kpi-inventory-val">Stock value: 0.00</span>
+          </article>
+        </div>
+
+        <div class="dashboard-grid">
+          <section class="panel">
+            <div class="panel-head">
+              <h3>Low Stock Alerts</h3>
+              <span class="badge badge-warn" id="low-stock-badge">0</span>
+            </div>
+            <div id="low-stock-list" class="list-stack">
+              <p class="empty-state">All products are well stocked.</p>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <h3>Recent Transactions</h3>
+              <button type="button" class="link-btn" id="view-all-tx-btn">View all</button>
+            </div>
+            <div id="recent-tx-list" class="list-stack">
+              <p class="empty-state">No transactions recorded yet.</p>
+            </div>
+            <div id="recent-tx-pagination" class="pagination-bar hidden"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Products View -->
+      <section id="view-products" class="view">
+        <div class="section-head">
+          <div>
+            <h2>Products (<span id="products-count">0</span>)</h2>
+            <p class="muted">Tap a product for details, stock left &amp; history</p>
+          </div>
+          <div class="search-box">
+            <input type="search" id="product-search" class="search-input" placeholder="Search name, SKU, category..." />
+            <button type="button" id="product-search-btn" class="search-icon-btn" aria-label="Search products" title="Search">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <section class="panel table-panel">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th class="num">Cost</th>
+                  <th class="num">Price</th>
+                  <th class="num">Stock</th>
+                  <th>Status</th>
+                  <th class="actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="products-tbody">
+                <tr><td colspan="6" class="empty-cell">No products registered yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="products-pagination" class="pagination-bar hidden"></div>
+        </section>
+      </section>
+
+      <!-- Product Details View -->
+      <section id="view-product-detail" class="view">
+        <div class="section-head">
+          <div class="detail-title-wrap">
+            <div id="detail-image-wrap" class="detail-photo-box"></div>
+            <div>
+              <button type="button" id="back-to-products-btn" class="link-btn">&larr; Back to Products</button>
+              <h2 id="detail-name">Product Name</h2>
+              <p class="muted" id="detail-meta"></p>
+            </div>
+          </div>
+          <div class="quick-actions">
+            <button type="button" id="detail-sell-btn" class="btn btn-primary btn-sm">Sell</button>
+            <button type="button" id="detail-restock-btn" class="btn btn-outline btn-sm">+ Stock In</button>
+            <button type="button" id="detail-edit-btn" class="btn btn-ghost btn-sm">Edit</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid detail-metrics">
+          <article class="kpi-card">
+            <span class="kpi-label">Stock Left</span>
+            <strong class="kpi-value" id="detail-stock">0</strong>
+            <span class="kpi-sub" id="detail-status-wrap"></span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Selling Price</span>
+            <strong class="kpi-value" id="detail-price">0.00</strong>
+            <span class="kpi-sub" id="detail-unit-sub">per unit</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Cost Price</span>
+            <strong class="kpi-value" id="detail-cost">0.00</strong>
+            <span class="kpi-sub">last recorded cost</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Alert Threshold</span>
+            <strong class="kpi-value" id="detail-threshold">5</strong>
+            <span class="kpi-sub">low stock alert level</span>
+          </article>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h3>Last 5 Movements</h3>
+            <button type="button" id="detail-all-tx-btn" class="link-btn">View full ledger</button>
+          </div>
+          <div id="detail-history-list" class="list-stack">
+            <p class="empty-state">No stock movements recorded for this product yet.</p>
+          </div>
+        </section>
+      </section>
+
+      <!-- Transactions View -->
+      <section id="view-transactions" class="view">
+        <div class="section-head">
+          <div>
+            <h2>Transactions Ledger</h2>
+            <p class="muted">Immutable history of every sale, stock-in, and expense</p>
+          </div>
+        </div>
+
+        <section class="panel table-panel">
+          <div class="panel-head wrap">
+            <div class="filter-pills">
+              <button type="button" class="filter-pill active" data-tx-filter="all">All</button>
+              <button type="button" class="filter-pill" data-tx-filter="sale">Sales</button>
+              <button type="button" class="filter-pill" data-tx-filter="stock_in">Stock In</button>
+              <button type="button" class="filter-pill" data-tx-filter="expense">Expenses</button>
+            </div>
+            <div class="search-box">
+              <input type="search" id="tx-search" class="search-input" placeholder="Search item, party, note..." />
+              <button type="button" id="tx-search-btn" class="search-icon-btn" aria-label="Search transactions" title="Search">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Item / Category</th>
+                  <th class="num">Qty</th>
+                  <th>Payment &amp; Party</th>
+                  <th class="num">Total</th>
+                </tr>
+              </thead>
+              <tbody id="tx-tbody">
+                <tr><td colspan="6" class="empty-cell">No transactions recorded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="tx-pagination" class="pagination-bar hidden"></div>
+        </section>
+      </section>
+    </main>
+
+    <!-- Floating Home Action Speed-Dial (Home page only) -->
+    <div id="fab-home-wrap" class="fab-wrap">
+      <div id="fab-action-menu" class="fab-menu hidden" role="menu" aria-label="Store actions">
+        <button type="button" class="fab-menu-item" data-quick-tx="sale" role="menuitem">Record Sale</button>
+        <button type="button" class="fab-menu-item" data-quick-tx="stock_in" role="menuitem">Stock In</button>
+        <button type="button" class="fab-menu-item" data-quick-tx="expense" role="menuitem">Expense</button>
+      </div>
+      <button type="button" id="fab-home-actions" class="fab" aria-haspopup="true" aria-expanded="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        <span>Action</span>
+      </button>
+    </div>
+
+    <!-- Floating Add Product Button (Products page only) -->
+    <button type="button" id="fab-add-product" class="fab hidden" aria-label="Add Product" title="Add Product">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </svg>
+      <span>Add Product</span>
+    </button>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+      <button type="button" class="bottom-nav-btn active" data-view="dashboard">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+        </svg>
+        <span>Home</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-view="products">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+          <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+          <line x1="12" y1="22.08" x2="12" y2="12"></line>
+        </svg>
+        <span>Products</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" data-view="transactions">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="8" y1="6" x2="21" y2="6"></line>
+          <line x1="8" y1="12" x2="21" y2="12"></line>
+          <line x1="8" y1="18" x2="21" y2="18"></line>
+          <line x1="3" y1="6" x2="3.01" y2="6"></line>
+          <line x1="3" y1="12" x2="3.01" y2="12"></line>
+          <line x1="3" y1="18" x2="3.01" y2="18"></line>
+        </svg>
+        <span>Ledger</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Add / Edit Product Modal -->
+  <div id="product-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="product-form-title">
+    <div class="modal-card">
+      <div class="panel-head">
+        <h3 id="product-form-title">Add Product</h3>
+        <button type="button" id="close-product-modal" class="btn btn-ghost btn-sm">Close</button>
+      </div>
+      <form id="product-form" class="stack compact-form">
+        <input type="hidden" id="prod-edit-id" />
+        <input type="text" id="prod-name" class="plain-input" required maxlength="120" placeholder="Product Name *" aria-label="Product Name" />
+        <div class="input-with-btn">
+          <input type="text" id="prod-sku" class="plain-input" maxlength="60" placeholder="Serial / Barcode / SKU (optional)" aria-label="Serial, Barcode, or SKU" />
+          <button type="button" id="scan-sku-btn" class="btn btn-outline btn-sm">Scan</button>
+        </div>
+        <div class="field-row">
+          <input type="number" id="prod-cost" class="plain-input" min="0" step="0.01" required placeholder="Cost Price *" aria-label="Cost Price" />
+          <input type="number" id="prod-price" class="plain-input" min="0" step="0.01" required placeholder="Selling Price *" aria-label="Selling Price" />
+        </div>
+        <div id="prod-initial-stock-wrap">
+          <input type="number" id="prod-initial-stock" class="plain-input" min="0" step="1" placeholder="Initial Stock (default 0)" aria-label="Initial Stock" />
+        </div>
+
+        <details class="more-fields" id="prod-more-details">
+          <summary>More details (category, unit, alert, photo)</summary>
+          <div class="stack more-fields-body">
+            <div class="field-row">
+              <input type="text" id="prod-category" class="plain-input" maxlength="60" placeholder="Category (e.g. Beverages)" aria-label="Category" />
+              <select id="prod-unit" class="plain-input" aria-label="Unit">
+                <option value="pcs">Pieces (pcs)</option>
+                <option value="kg">Kilograms (kg)</option>
+                <option value="L">Liters (L)</option>
+              </select>
+            </div>
+            <input type="number" id="prod-threshold" class="plain-input" min="0" step="1" placeholder="Low stock alert (min quantity)" aria-label="Low stock alert minimum quantity" />
+            <div class="image-picker-row">
+              <div id="prod-image-preview" class="prod-thumb-box empty" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                  <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+              </div>
+              <div class="image-picker-controls">
+                <input type="file" id="prod-image" accept="image/*" aria-label="Product photo" />
+                <button type="button" id="prod-image-clear" class="btn btn-ghost btn-xs hidden">Remove photo</button>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <button type="submit" id="prod-submit-btn" class="btn btn-primary btn-full">Save Product</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Record Sale Modal -->
+  <div id="sale-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sale-modal-title">
+    <div class="modal-card">
+      <div class="panel-head">
+        <h3 id="sale-modal-title">Record Sale</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="sale-modal">Close</button>
+      </div>
+      <form id="sale-form" class="stack compact-form" autocomplete="off">
+        <div class="input-with-btn">
+          <input type="text" id="sale-lookup" class="plain-input" placeholder="Search name, SKU, or scan barcode..." autocomplete="off" aria-label="Search product for sale" />
+          <button type="button" id="scan-sale-btn" class="btn btn-outline btn-sm" title="Scan barcode or QR code">Scan</button>
+        </div>
+        <small class="hint hidden" id="sale-lookup-hint"></small>
+        <select id="sale-product" class="plain-input" required aria-label="Product"></select>
+        <div class="field-row">
+          <input type="number" id="sale-qty" class="plain-input" min="1" step="1" value="1" required placeholder="Quantity *" aria-label="Quantity" />
+          <input type="number" id="sale-unit-price" class="plain-input" min="0" step="0.01" required placeholder="Unit Selling Price *" aria-label="Unit Selling Price" />
+        </div>
+        <div class="field-row">
+          <select id="sale-payment" class="plain-input" aria-label="Payment Method">
+            <option value="cash">Cash</option>
+            <option value="mobile_money">Mobile Money</option>
+            <option value="bank_transfer">Bank Transfer</option>
+            <option value="credit">Credit</option>
+          </select>
+          <input type="text" id="sale-party" class="plain-input" maxlength="120" placeholder="Customer Name (optional)" aria-label="Customer Name" />
+        </div>
+        <input type="text" id="sale-note" class="plain-input" maxlength="500" placeholder="Note / receipt # (optional)" aria-label="Note" />
+        <button type="submit" id="sale-submit-btn" class="btn btn-primary btn-full">Record Sale</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Record Stock In Modal -->
+  <div id="stockin-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="stockin-modal-title">
+    <div class="modal-card">
+      <div class="panel-head">
+        <h3 id="stockin-modal-title">Record Stock In</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="stockin-modal">Close</button>
+      </div>
+      <form id="stockin-form" class="stack compact-form" autocomplete="off">
+        <div class="input-with-btn">
+          <input type="text" id="stockin-lookup" class="plain-input" placeholder="Search name, SKU, or scan barcode..." autocomplete="off" aria-label="Search product for stock in" />
+          <button type="button" id="scan-stockin-btn" class="btn btn-outline btn-sm" title="Scan barcode or QR code">Scan</button>
+        </div>
+        <small class="hint hidden" id="stockin-lookup-hint"></small>
+        <select id="stockin-product" class="plain-input" required aria-label="Product"></select>
+        <div class="field-row">
+          <input type="number" id="stockin-qty" class="plain-input" min="1" step="1" value="1" required placeholder="Quantity *" aria-label="Quantity" />
+          <input type="number" id="stockin-unit-price" class="plain-input" min="0" step="0.01" required placeholder="Unit Cost Price *" aria-label="Unit Cost Price" />
+        </div>
+        <div class="field-row">
+          <select id="stockin-payment" class="plain-input" aria-label="Payment Method">
+            <option value="cash">Cash</option>
+            <option value="mobile_money">Mobile Money</option>
+            <option value="bank_transfer">Bank Transfer</option>
+            <option value="credit">Credit</option>
+          </select>
+          <input type="text" id="stockin-party" class="plain-input" maxlength="120" placeholder="Supplier Name (optional)" aria-label="Supplier Name" />
+        </div>
+        <input type="text" id="stockin-note" class="plain-input" maxlength="500" placeholder="Note / invoice # (optional)" aria-label="Note" />
+        <div class="tx-total-bar">
+          <span>Total Purchase</span>
+          <strong id="stockin-total-preview">0.00</strong>
+        </div>
+        <button type="submit" id="stockin-submit-btn" class="btn btn-primary btn-full">Record Stock In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Record Expense Modal -->
+  <div id="expense-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="expense-modal-title">
+    <div class="modal-card">
+      <div class="panel-head">
+        <h3 id="expense-modal-title">Record Expense</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="expense-modal">Close</button>
+      </div>
+      <form id="expense-form" class="stack compact-form" autocomplete="off">
+        <select id="expense-category" class="plain-input" aria-label="Expense Category">
+          <option value="rent">Rent</option>
+          <option value="electricity">Electricity</option>
+          <option value="transport">Transport</option>
+          <option value="salaries">Salaries</option>
+          <option value="other">Other</option>
+        </select>
+        <input type="text" id="expense-other" class="plain-input hidden" maxlength="100" placeholder="Specify other expense *" aria-label="Specify other expense" />
+        <input type="number" id="expense-amount" class="plain-input" min="1" step="1" required placeholder="Expense Amount (RWF) *" aria-label="Expense Amount in RWF" />
+        <div class="field-row">
+          <select id="expense-payment" class="plain-input" aria-label="Payment Method">
+            <option value="cash">Cash</option>
+            <option value="mobile_money">Mobile Money</option>
+            <option value="bank_transfer">Bank Transfer</option>
+            <option value="credit">Credit</option>
+          </select>
+          <input type="text" id="expense-party" class="plain-input" maxlength="120" placeholder="Payee / Vendor (optional)" aria-label="Payee or Vendor" />
+        </div>
+        <input type="text" id="expense-note" class="plain-input" required maxlength="500" placeholder="Expense reason * (required)" aria-label="Expense reason" />
+        <button type="submit" id="expense-submit-btn" class="btn btn-primary btn-full">Record Expense</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Camera Barcode / QR Scanner Modal -->
+  <div id="scanner-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scanner-title">
+    <div class="modal-card">
+      <div class="panel-head">
+        <h3 id="scanner-title">Scan Barcode or QR Code</h3>
+        <button type="button" id="close-scanner-btn" class="btn btn-ghost btn-sm">Close</button>
+      </div>
+      <p class="muted">Point your camera at a QR code or barcode, or type the code manually below.</p>
+      <div class="scanner-stage">
+        <div id="scanner-reader"></div>
+      </div>
+      <p id="scanner-error" class="form-error hidden" role="alert"></p>
+      <form id="scanner-manual-form" class="input-with-btn">
+        <input type="text" id="scanner-manual-input" maxlength="60" placeholder="Type code manually if camera fails..." />
+        <button type="submit" class="btn btn-primary btn-sm">Use Code</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Custom Delete Confirmation Modal -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-card modal-card-sm">
+      <div class="panel-head">
+        <h3 id="confirm-title">Delete Product</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="confirm-modal">Close</button>
+      </div>
+      <p id="confirm-message" class="muted"></p>
+      <div class="modal-actions">
+        <button type="button" id="confirm-cancel-btn" class="btn btn-outline btn-sm">Cancel</button>
+        <button type="button" id="confirm-ok-btn" class="btn btn-danger btn-sm">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

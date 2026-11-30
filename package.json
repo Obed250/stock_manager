@@ -1,0 +1,11 @@
+{
+  "name": "stock-manager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Inventory and store management system with Firebase Auth, Firestore, and Hosting",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "firebase:dev": "npx -y firebase-tools@latest emulators:start --only hosting --project stock-manager-obed250"
+  }
+}

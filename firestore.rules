@@ -1,0 +1,217 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes the following data structures:
+    //
+    // Collection: products
+    // Document ID: {productId} (auto-generated or client-assigned ID)
+    // Fields:
+    //   - ownerId: string (required, immutable, must equal request.auth.uid)
+    //   - name: string (required, 1..120 chars)
+    //   - sku: string (optional, 0..60 chars)
+    //   - category: string (required, 0..60 chars)
+    //   - unit: string (required, 1..20 chars)
+    //   - costPrice: number (required, >= 0)
+    //   - sellingPrice: number (required, >= 0)
+    //   - currentStock: number (required, >= 0)
+    //   - lowStockThreshold: number (required, >= 0)
+    //   - imageUrl: string (optional/nullable, 0..1000 chars or null/absent)
+    //   - thumbUrl: string (optional/nullable, 0..1000 chars or null/absent)
+    //   - createdAt: timestamp (required, immutable)
+    //   - updatedAt: timestamp (required)
+    //
+    // Collection: transactions (append-only immutable ledger)
+    // Document ID: {txId} (auto-generated or client-assigned ID)
+    // Fields:
+    //   - ownerId: string (required, immutable, must equal request.auth.uid)
+    //   - type: string (required, in ['stock_in', 'sale', 'expense'])
+    //   - totalAmount: number (required, >= 0)
+    //   - paymentMethod: string (required, in ['cash', 'mobile_money', 'bank_transfer', 'credit'])
+    //   - partyName: string (required, 0..120 chars)
+    //   - note: string (required, 0..500 chars)
+    //   - occurredAt: timestamp (required)
+    //   - createdAt: timestamp (required)
+    //   - productId: string (required non-empty 1..128 chars for stock_in/sale; null/absent for expense)
+    //   - productName: string (required 0..120 chars for stock_in/sale; null/absent for expense)
+    //   - quantity: number (required > 0 for stock_in/sale; null/absent for expense)
+    //   - unitPrice: number (required >= 0 for stock_in/sale; null/absent for expense)
+    //   - costPriceAtSale: number (required >= 0 for sale; null/absent for stock_in and expense)
+    //   - expenseCategory: string (required in ['rent', 'electricity', 'transport', 'salaries', 'other'] for expense; null/absent for stock_in/sale)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the existing document via ownerId
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // Verify ownerId on create matches the authenticated user
+    function ownerIdMatchesAuth() {
+      return isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
+    }
+
+    // Ensure specified immutable fields are unchanged on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate required string length bounds
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validate optional string (if present, must be string within bounds)
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    // Validate optional/nullable string (if present and non-null, must be string within bounds)
+    function isValidNullableString(data, field, minLen, maxLen) {
+      return isNullOrAbsent(data, field) || isValidString(data[field], minLen, maxLen);
+    }
+
+    // Validate non-negative number (>= 0)
+    function isNonNegativeNumber(val) {
+      return val is number && val >= 0;
+    }
+
+    // Validate positive number (> 0)
+    function isPositiveNumber(val) {
+      return val is number && val > 0;
+    }
+
+    // Validate that an optional/nullable field is either absent or explicitly null
+    function isNullOrAbsent(data, field) {
+      return !(field in data) || data[field] == null;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidProduct(data) {
+      return hasOnlyAllowedFields([
+               'ownerId', 'name', 'sku', 'category', 'unit',
+               'costPrice', 'sellingPrice', 'currentStock',
+               'lowStockThreshold', 'imageUrl', 'thumbUrl',
+               'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'ownerId', 'name', 'category', 'unit',
+               'costPrice', 'sellingPrice', 'currentStock',
+               'lowStockThreshold', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidString(data.ownerId, 1, 128) &&
+             isValidString(data.name, 1, 120) &&
+             isValidOptionalString(data, 'sku', 0, 60) &&
+             isValidString(data.category, 0, 60) &&
+             isValidString(data.unit, 1, 20) &&
+             isNonNegativeNumber(data.costPrice) &&
+             isNonNegativeNumber(data.sellingPrice) &&
+             isNonNegativeNumber(data.currentStock) &&
+             isNonNegativeNumber(data.lowStockThreshold) &&
+             isValidNullableString(data, 'imageUrl', 0, 1000) &&
+             isValidNullableString(data, 'thumbUrl', 0, 1000) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidStockTransactionFields(data) {
+      return hasRequiredFields(['productId', 'productName', 'quantity', 'unitPrice']) &&
+             isValidString(data.productId, 1, 128) &&
+             isValidString(data.productName, 0, 120) &&
+             isPositiveNumber(data.quantity) &&
+             isNonNegativeNumber(data.unitPrice) &&
+             isNullOrAbsent(data, 'expenseCategory') &&
+             (
+               (data.type == 'sale' && 'costPriceAtSale' in data && isNonNegativeNumber(data.costPriceAtSale)) ||
+               (data.type == 'stock_in' && isNullOrAbsent(data, 'costPriceAtSale'))
+             );
+    }
+
+    function isValidExpenseTransactionFields(data) {
+      return 'expenseCategory' in data &&
+             data.expenseCategory in ['rent', 'electricity', 'transport', 'salaries', 'other'] &&
+             isNullOrAbsent(data, 'productId') &&
+             isNullOrAbsent(data, 'productName') &&
+             isNullOrAbsent(data, 'quantity') &&
+             isNullOrAbsent(data, 'unitPrice') &&
+             isNullOrAbsent(data, 'costPriceAtSale');
+    }
+
+    function isValidTransaction(data) {
+      return hasOnlyAllowedFields([
+               'ownerId', 'type', 'totalAmount', 'paymentMethod',
+               'partyName', 'note', 'occurredAt', 'createdAt',
+               'productId', 'productName', 'quantity', 'unitPrice',
+               'costPriceAtSale', 'expenseCategory'
+             ]) &&
+             hasRequiredFields([
+               'ownerId', 'type', 'totalAmount', 'paymentMethod',
+               'partyName', 'note', 'occurredAt', 'createdAt'
+             ]) &&
+             isValidString(data.ownerId, 1, 128) &&
+             data.type in ['stock_in', 'sale', 'expense'] &&
+             isNonNegativeNumber(data.totalAmount) &&
+             data.paymentMethod in ['cash', 'mobile_money', 'bank_transfer', 'credit'] &&
+             isValidString(data.partyName, 0, 120) &&
+             isValidString(data.note, 0, 500) &&
+             data.occurredAt is timestamp &&
+             data.createdAt is timestamp &&
+             (
+               (data.type in ['stock_in', 'sale'] && isValidStockTransactionFields(data)) ||
+               (data.type == 'expense' && isValidExpenseTransactionFields(data))
+             );
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /products/{productId} {
+      allow read: if isDocOwner();
+      allow create: if ownerIdMatchesAuth() && isValidProduct(request.resource.data);
+      allow update: if isDocOwner() &&
+                    areImmutableFieldsUnchanged(['ownerId', 'createdAt']) &&
+                    isValidProduct(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    match /transactions/{txId} {
+      allow read: if isDocOwner();
+      allow create: if ownerIdMatchesAuth() && isValidTransaction(request.resource.data);
+      // Append-only immutable ledger
+      allow update, delete: if false;
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
