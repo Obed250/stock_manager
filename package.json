@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
+    "test": "node --test tests/*.test.mjs",
     "firebase:dev": "npx -y firebase-tools@latest emulators:start --only hosting --project stock-manager-obed250"
   }
 }
