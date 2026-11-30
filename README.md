@@ -52,7 +52,7 @@ Every stock change, sale, supplier purchase, and store expense is recorded as an
 
 ## Local Development
 
-Prerequisites: **Node.js** (v18+ recommended) and a configured Firebase project (`stock-manager-obed250` in `.firebaserc`).
+Prerequisites: **Node.js** (v18+ recommended) and a configured Firebase project (`YourProjectID` in `.firebaserc`).
 
 Start the local static dev server on `http://localhost:5000`:
 
