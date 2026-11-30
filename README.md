@@ -1,6 +1,6 @@
 # Stock Manager
 
-A real-time inventory and store management web application built with **HTML, CSS, and vanilla JavaScript**, backed by **Firebase Authentication**, **Cloud Firestore**, **Firebase Storage**, and **Firebase Hosting**.
+A real-time inventory and store management web application built with **HTML, CSS, and vanilla JavaScript**, backed by **Firebase Authentication**, **Cloud Firestore**, and **Firebase Storage**
 
 Every stock change, sale, supplier purchase, and store expense is recorded as an immutable transaction in an append-only ledger so your inventory levels and profit numbers stay auditable.
 
@@ -68,10 +68,9 @@ npm run firebase:dev
 
 ## Deploying to Firebase
 
-Deploy Firestore rules/indexes, Storage rules, Auth config, and Hosting:
+Deploy Firestore rules/indexes, Storage rules and Auth config:
 
 ```bash
 npx -y firebase-tools@latest deploy
 ```
 
-> **Note:** Since user self-registration is disabled in the UI, create store user accounts in **Firebase Console → Authentication → Users** (and optionally disable **Enable create (sign-up)** under **Authentication → Settings → User actions**).
