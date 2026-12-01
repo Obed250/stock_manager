@@ -7,6 +7,13 @@
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
+  <!-- Fixed Ambient Mesh Background -->
+  <div class="ambient-bg" aria-hidden="true">
+    <span class="orb orb-orange"></span>
+    <span class="orb orb-green"></span>
+    <span class="orb orb-blue"></span>
+  </div>
+
   <!-- Auth Screen -->
   <div id="auth-screen" class="auth-wrapper">
     <div class="auth-card">
@@ -49,9 +56,12 @@
       <div class="topbar-inner">
         <div class="topbar-brand">
           <div class="brand-mark small">SM</div>
-          <div>
-            <span class="brand-title">Stock Manager</span>
-            <span class="sync-pill" id="sync-status"><span class="dot"></span> Live</span>
+          <div class="brand-text">
+            <div class="brand-title-row">
+              <span class="brand-title">Stock Manager</span>
+              <span class="sync-pill" id="sync-status"><span class="dot"></span> Live</span>
+            </div>
+            <span id="user-display" class="user-email"></span>
           </div>
         </div>
 
@@ -62,8 +72,14 @@
         </nav>
 
         <div class="topbar-user">
-          <span id="user-display" class="user-email"></span>
-          <button type="button" id="signout-btn" class="btn btn-ghost btn-sm">Sign Out</button>
+          <button type="button" id="signout-btn" class="btn btn-ghost btn-sm signout-btn" aria-label="Sign Out" title="Sign Out">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+            <span>Sign Out</span>
+          </button>
         </div>
       </div>
     </header>

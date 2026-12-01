@@ -1,4 +1,5 @@
 import { logOut, signInEmail, signInGoogle, subscribeAuth } from "./auth.js";
+import { initCustomSelects } from "./custom-select.js";
 import { initDashboard, renderDashboard } from "./dashboard.js";
 import { subscribeProducts, subscribeTransactions } from "./db.js";
 import { closeAllModals, initModals } from "./modals.js";
@@ -112,6 +113,7 @@ subscribeAuth((user) => {
 });
 
 // Initialize feature modules
+initCustomSelects();
 initModals();
 initDashboard();
 initProducts();

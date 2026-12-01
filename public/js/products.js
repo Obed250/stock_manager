@@ -357,12 +357,17 @@ export function initProducts() {
 
     await setSubmitting(elements.form, elements.submitBtn, async () => {
       try {
+        const rawThreshold = elements.threshold.value.trim();
+        const lowStockThreshold = rawThreshold === ""
+          ? 3
+          : parseNonNegativeNumber(rawThreshold, "Low stock alert");
+
         const payload = {
           name: requireNonEmptyString(elements.name.value, "Product Name", 120),
           sku: elements.sku.value.trim().slice(0, 60),
           category: elements.category.value.trim().slice(0, 60),
           unit: normalizeUnit(elements.unit.value),
-          lowStockThreshold: parseNonNegativeNumber(elements.threshold.value, "Low stock alert"),
+          lowStockThreshold,
           costPrice: parseNonNegativeNumber(elements.cost.value, "Cost price"),
           sellingPrice: parseNonNegativeNumber(elements.price.value, "Selling price"),
           initialStock: editId ? 0 : parseNonNegativeNumber(elements.initialStock.value, "Initial stock")

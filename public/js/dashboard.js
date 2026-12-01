@@ -186,7 +186,9 @@ function renderCardSparkline(el, metric, nowMs, windowMs, color) {
   const dots = curPts
     .map((pt, i) => {
       const isLast = i === curPts.length - 1;
-      return `<circle class="spark-dot" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${isLast ? 2.8 : 2}" fill="${isLast ? color : "#ffffff"}" stroke="${color}" stroke-width="1.4"><title>${escapeHtml(formatMoney(pt.v))}</title></circle>`;
+      const isActive = pt.v !== 0;
+      const r = isActive ? 3.2 : isLast ? 2.4 : 1.8;
+      return `<circle class="spark-dot" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${r}" fill="${isActive || isLast ? color : "#ffffff"}" stroke="${color}" stroke-width="1.4"><title>${escapeHtml(formatMoney(pt.v))}</title></circle>`;
     })
     .join("");
 
@@ -210,8 +212,8 @@ function renderCardSparkline(el, metric, nowMs, windowMs, color) {
 export function renderSparklines() {
   const nowMs = Date.now();
   const windowMs = state.timeframeDays * 24 * 60 * 60 * 1000;
-  renderCardSparkline(elements.sparkSales, "sales", nowMs, windowMs, "#2563eb");
-  renderCardSparkline(elements.sparkExpenses, "expenses", nowMs, windowMs, "#f59e0b");
+  renderCardSparkline(elements.sparkSales, "sales", nowMs, windowMs, "#f97316");
+  renderCardSparkline(elements.sparkExpenses, "expenses", nowMs, windowMs, "#64748b");
   renderCardSparkline(elements.sparkProfit, "profit", nowMs, windowMs, "#15803d");
 }
 
@@ -248,7 +250,7 @@ export function renderDashboard() {
   elements.kpiProfit.textContent = formatMoney(cur.netProfit);
   elements.kpiProfit.classList.toggle("positive", cur.netProfit > 0);
   elements.kpiProfit.classList.toggle("negative", cur.netProfit < 0);
-  elements.kpiProfitSub.textContent = `Gross profit: ${formatMoney(cur.grossProfit)}`;
+  elements.kpiProfitSub.textContent = `Gross ${formatMoney(cur.grossProfit)} − Exp ${formatMoney(cur.expensesTotal)}`;
   formatTrendPill(elements.trendProfit, cur.netProfit, prev.netProfit, false);
 
   const lowStockItems = computeLowStockItems(state.products);
@@ -258,7 +260,7 @@ export function renderDashboard() {
   );
 
   elements.kpiLowStock.textContent = String(lowStockItems.length);
-  elements.kpiInventoryVal.textContent = `Stock cost value: ${formatMoney(inventoryValue)}`;
+  elements.kpiInventoryVal.textContent = `On-hand stock value: ${formatMoney(inventoryValue)}`;
   if (lowStockItems.length > 0) {
     elements.trendStock.textContent = "Attention";
     elements.trendStock.className = "trend-pill down";
@@ -288,7 +290,7 @@ export function renderDashboard() {
           <span class="list-item-title">${escapeHtml(p.name)}</span>
           <span class="list-item-sub">Stock: <strong>${Number(p.currentStock) || 0} ${escapeHtml(p.unit || "pcs")}</strong> (Alert at ${Number(p.lowStockThreshold) || 0})</span>
         </div>
-        <button type="button" class="btn btn-outline btn-xs" data-restock-id="${escapeHtml(p.id)}">Restock</button>
+        <button type="button" class="btn btn-accent-soft btn-xs" data-restock-id="${escapeHtml(p.id)}">+ Restock</button>
       </div>`
       )
       .join("");
@@ -320,10 +322,14 @@ export function renderDashboard() {
     } else {
       elements.recentTxList.innerHTML = paged.pageItems
         .map((tx) => {
+          let typeBadge = `<span class="badge badge-info">Stock In</span>`;
+          if (tx.type === "sale") typeBadge = `<span class="badge badge-ok">Sale</span>`;
+          if (tx.type === "expense") typeBadge = `<span class="badge badge-warn">Expense</span>`;
+
           const label =
             tx.type === "expense"
-              ? `Expense: ${capitalize(tx.expenseCategory || "other")}`
-              : `${tx.type === "sale" ? "Sale" : "Stock In"}: ${tx.productName || "Product"}`;
+              ? capitalize(tx.expenseCategory || "other")
+              : tx.productName || "Product";
           const sub =
             tx.type === "expense"
               ? `${formatPayment(tx.paymentMethod)}${tx.partyName ? ` • ${tx.partyName}` : ""}`
@@ -331,7 +337,7 @@ export function renderDashboard() {
           return `
           <div class="list-item">
             <div class="list-item-main">
-              <span class="list-item-title">${escapeHtml(label)}</span>
+              <span class="list-item-title recent-tx-title">${typeBadge} <span>${escapeHtml(label)}</span></span>
               <span class="list-item-sub">${escapeHtml(sub)} • ${formatDateTime(tx.occurredAt)}</span>
             </div>
             <strong>${formatMoney(tx.totalAmount)}</strong>
