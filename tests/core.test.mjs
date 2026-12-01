@@ -1,5 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {
+  computeLowStockItems,
+  getTxMetricValue,
+  summarizePeriod
+} from "../public/js/analytics.js";
 import { paginateItems } from "../public/js/pagination.js";
 import {
   resetStore,
@@ -125,4 +130,37 @@ test("paginateItems clamps invalid pages and page sizes cleanly", () => {
   assert.equal(empty.start, 0);
   assert.equal(empty.end, 0);
   assert.equal(empty.totalPages, 1);
+});
+
+test("summarizePeriod and getTxMetricValue compute sales, COGS, expenses, and net profit", () => {
+  const txs = [
+    { type: "stock_in", totalAmount: 5000, quantity: 1, unitPrice: 5000 },
+    { type: "sale", totalAmount: 7000, quantity: 1, costPriceAtSale: 5000 },
+    { type: "expense", totalAmount: 1000 }
+  ];
+  const summary = summarizePeriod(txs);
+  assert.equal(summary.salesTotal, 7000);
+  assert.equal(summary.salesCount, 1);
+  assert.equal(summary.expensesTotal, 1000);
+  assert.equal(summary.expensesCount, 1);
+  assert.equal(summary.grossProfit, 2000);
+  assert.equal(summary.netProfit, 1000);
+
+  assert.equal(getTxMetricValue(txs[1], "sales"), 7000);
+  assert.equal(getTxMetricValue(txs[1], "profit"), 2000);
+  assert.equal(getTxMetricValue(txs[2], "expenses"), 1000);
+  assert.equal(getTxMetricValue(txs[2], "profit"), -1000);
+});
+
+test("computeLowStockItems flags items at or below threshold sorted lowest first", () => {
+  const products = [
+    { id: "a", name: "Item A", currentStock: 10, lowStockThreshold: 3 },
+    { id: "b", name: "Item B", currentStock: 3, lowStockThreshold: 3 },
+    { id: "c", name: "Item C", currentStock: 0, lowStockThreshold: 2 }
+  ];
+  const low = computeLowStockItems(products);
+  assert.deepEqual(
+    low.map((p) => p.id),
+    ["c", "b"]
+  );
 });

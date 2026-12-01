@@ -1,4 +1,4 @@
-const CACHE_NAME = "stock-manager-v1";
+const CACHE_NAME = "stock-manager-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
