@@ -10,7 +10,16 @@ import {
   requestDeleteProduct,
   startEditProduct
 } from "./products.js";
-import { onStateChange, resetStore, setLoading, setProducts, setTransactions, state } from "./state.js";
+import {
+  hydrateFromCache,
+  onStateChange,
+  resetStore,
+  saveCache,
+  setLoading,
+  setProducts,
+  setTransactions,
+  state
+} from "./state.js";
 import {
   closeFabMenu,
   initTransactions,
@@ -18,7 +27,11 @@ import {
   renderTransactions,
   syncTransactionProductSelects
 } from "./transactions.js";
-import { $, getFriendlyError, notifyError, setSubmitting } from "./utils.js";
+import { $, getFriendlyError, notifyError, setSubmitting, showToast } from "./utils.js";
+
+const SESSION_KEY = "stock_manager_session_start";
+const SESSION_MAX_MS = 6 * 60 * 60 * 1000;
+let sessionTimer = null;
 
 const elements = {
   authScreen: $("auth-screen"),
@@ -52,7 +65,37 @@ function clearSubscriptions() {
   unsubTransactions = null;
 }
 
+function updateNavIndicators(animate = false) {
+  [".nav-tabs", ".mobile-bottom-nav"].forEach((selector) => {
+    const container = document.querySelector(selector);
+    if (!container) return;
+    const activeBtn = container.querySelector(".active[data-view]");
+    if (!activeBtn || activeBtn.offsetWidth === 0) return;
+
+    let indicator = container.querySelector(".nav-indicator");
+    if (!indicator) {
+      indicator = document.createElement("span");
+      indicator.className = "nav-indicator";
+      indicator.setAttribute("aria-hidden", "true");
+      container.prepend(indicator);
+    }
+
+    const x = activeBtn.offsetLeft;
+    const w = activeBtn.offsetWidth;
+    indicator.style.width = `${w}px`;
+    indicator.style.setProperty("--ind-transform", `translateX(${x}px)`);
+    indicator.style.transform = `translateX(${x}px)`;
+
+    if (animate) {
+      indicator.classList.remove("morphing");
+      void indicator.offsetWidth;
+      indicator.classList.add("morphing");
+    }
+  });
+}
+
 export function switchView(viewName) {
+  const prevView = state.activeView;
   state.activeView = viewName;
   const navTarget = viewName === "product-detail" ? "products" : viewName;
   document.querySelectorAll(".nav-tab, .bottom-nav-btn[data-view]").forEach((btn) => {
@@ -64,6 +107,7 @@ export function switchView(viewName) {
   elements.fabAddProduct.classList.toggle("hidden", viewName !== "products");
   elements.fabHomeWrap.classList.toggle("hidden", viewName !== "dashboard");
   closeFabMenu();
+  updateNavIndicators(prevView !== viewName);
   if (viewName === "dashboard" && state.user) {
     renderDashboard();
   }
@@ -81,36 +125,117 @@ onStateChange((scope) => {
   renderProductDetail(switchView);
 });
 
+function clearSessionTimer() {
+  if (sessionTimer) {
+    clearTimeout(sessionTimer);
+    sessionTimer = null;
+  }
+}
+
+function getSessionStart() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    const ts = Number(raw);
+    return Number.isFinite(ts) && ts > 0 ? ts : null;
+  } catch {
+    return null;
+  }
+}
+
+function setSessionStart(ts = Date.now()) {
+  try {
+    localStorage.setItem(SESSION_KEY, String(ts));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearSessionStart() {
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function enforceSessionLimit() {
+  clearSessionTimer();
+  let start = getSessionStart();
+  if (!start) {
+    start = Date.now();
+    setSessionStart(start);
+  }
+  const elapsed = Date.now() - start;
+  const remaining = SESSION_MAX_MS - elapsed;
+  if (remaining <= 0) {
+    clearSessionStart();
+    showToast("Your 6-hour session expired. Please sign in again.", true);
+    logOut();
+    return false;
+  }
+  sessionTimer = setTimeout(() => {
+    clearSessionStart();
+    showToast("Your 6-hour session expired. Please sign in again.", true);
+    logOut();
+  }, remaining);
+  return true;
+}
+
 subscribeAuth((user) => {
   clearSubscriptions();
+  clearSessionTimer();
   state.user = user;
 
   if (!user) {
+    clearSessionStart();
     closeAllModals();
     closeFabMenu();
     resetStore();
+    elements.authPassword.value = "";
     elements.authScreen.classList.remove("hidden");
     elements.appShell.classList.add("hidden");
     return;
   }
 
+  if (!enforceSessionLimit()) {
+    state.user = null;
+    return;
+  }
+
+  elements.authPassword.value = "";
   elements.authScreen.classList.add("hidden");
   elements.appShell.classList.remove("hidden");
   elements.userDisplay.textContent = user.email || user.displayName || "Signed in";
-  setLoading(true, true);
+  const hasCache = hydrateFromCache(user.uid);
+  if (!hasCache) {
+    setLoading(true, true);
+  }
+  requestAnimationFrame(() => updateNavIndicators(false));
 
   unsubProducts = subscribeProducts(
     user.uid,
-    (items) => setProducts(items),
+    (items) => {
+      setProducts(items);
+      saveCache(user.uid);
+    },
     (err) => notifyError("Products listener error", err, "Unable to load products right now.")
   );
 
   unsubTransactions = subscribeTransactions(
     user.uid,
-    (items) => setTransactions(items),
+    (items) => {
+      setTransactions(items);
+      saveCache(user.uid);
+    },
     (err) => notifyError("Transactions listener error", err, "Unable to load transactions right now.")
   );
 });
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
 
 // Initialize feature modules
 initCustomSelects();
@@ -125,8 +250,11 @@ elements.authForm.addEventListener("submit", async (e) => {
   elements.authError.classList.add("hidden");
   await setSubmitting(elements.authForm, elements.authSubmitBtn, async () => {
     try {
+      setSessionStart(Date.now());
       await signInEmail(elements.authEmail.value.trim(), elements.authPassword.value);
+      elements.authPassword.value = "";
     } catch (err) {
+      clearSessionStart();
       elements.authError.textContent = getFriendlyError(
         err,
         "Sign-in failed. Please contact the admin for support."
@@ -140,8 +268,10 @@ elements.googleBtn.addEventListener("click", async () => {
   elements.authError.classList.add("hidden");
   await setSubmitting(null, elements.googleBtn, async () => {
     try {
+      setSessionStart(Date.now());
       await signInGoogle();
     } catch (err) {
+      clearSessionStart();
       elements.authError.textContent = getFriendlyError(
         err,
         "Google sign-in failed. Please contact the admin for support."
@@ -207,6 +337,8 @@ elements.detailRestockBtn.addEventListener("click", () => {
 elements.detailEditBtn.addEventListener("click", () => {
   if (state.selectedProductId) startEditProduct(state.selectedProductId);
 });
+
+window.addEventListener("resize", () => updateNavIndicators(false));
 
 elements.detailAllTxBtn.addEventListener("click", () => {
   const p = state.products.find((item) => item.id === state.selectedProductId);

@@ -44,6 +44,7 @@ const elements = {
 };
 
 const sparkWidthCache = new Map();
+const sparkSigCache = new Map();
 
 export function summarizePeriod(txs) {
   let salesTotal = 0;
@@ -176,6 +177,12 @@ function renderCardSparkline(el, metric, nowMs, windowMs, color) {
 
   const curPts = mapPts(curBuckets);
   const prevPts = mapPts(prevBuckets);
+  const sig = `${W}|${days}|${curBuckets.join(",")}|${prevBuckets.join(",")}`;
+  if (sparkSigCache.get(el.id) === sig && el.firstElementChild) {
+    return;
+  }
+  sparkSigCache.set(el.id, sig);
+
   const curPath = buildSmoothPath(curPts);
   const prevPath = buildSmoothPath(prevPts);
   const areaPath = `${curPath} L ${curPts[curPts.length - 1].x.toFixed(1)} ${(padY + chartH).toFixed(1)} L ${curPts[0].x.toFixed(1)} ${(padY + chartH).toFixed(1)} Z`;

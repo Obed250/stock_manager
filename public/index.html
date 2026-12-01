@@ -2,8 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Stock Manager — Inventory & Store Ledger</title>
+  <meta name="theme-color" content="#f97316" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Stock Manager" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -15,7 +23,7 @@
   </div>
 
   <!-- Auth Screen -->
-  <div id="auth-screen" class="auth-wrapper">
+  <div id="auth-screen" class="auth-wrapper hidden">
     <div class="auth-card">
       <div class="auth-header">
         <div class="brand-mark">SM</div>
@@ -23,14 +31,14 @@
         <p class="muted">Welcome back, sign in to continue.</p>
       </div>
 
-      <form id="auth-form" class="stack">
+      <form id="auth-form" class="stack" autocomplete="off">
         <label class="field">
           <span>Email</span>
           <input type="email" id="auth-email" required autocomplete="email" placeholder="owner@store.com" />
         </label>
         <label class="field">
           <span>Password</span>
-          <input type="password" id="auth-password" required minlength="6" autocomplete="current-password" placeholder="••••••••" />
+          <input type="password" id="auth-password" required minlength="6" autocomplete="new-password" placeholder="••••••••" />
         </label>
         <p id="auth-error" class="form-error hidden" role="alert"></p>
         <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-full">Sign In</button>
