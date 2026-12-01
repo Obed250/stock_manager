@@ -7,11 +7,20 @@ const ALL_MODAL_IDS = [
   "stockin-modal",
   "expense-modal",
   "scanner-modal",
+  "image-modal",
   "confirm-modal"
 ];
 
+const GUARDED_FORM_MODALS = new Set([
+  "product-modal",
+  "sale-modal",
+  "stockin-modal",
+  "expense-modal"
+]);
+
+const dirtyModals = new Set();
 let activeScannerCallback = null;
-let pendingDeleteHandler = null;
+let pendingConfirmHandler = null;
 
 const elements = {
   scannerModal: $("scanner-modal"),
@@ -20,17 +29,30 @@ const elements = {
   scannerManualInput: $("scanner-manual-input"),
   closeScannerBtn: $("close-scanner-btn"),
   confirmModal: $("confirm-modal"),
+  confirmTitle: $("confirm-title"),
   confirmMessage: $("confirm-message"),
   confirmCancelBtn: $("confirm-cancel-btn"),
-  confirmOkBtn: $("confirm-ok-btn")
+  confirmOkBtn: $("confirm-ok-btn"),
+  imageModalTitle: $("image-modal-title"),
+  imageModalImg: $("image-modal-img")
 };
 
+export function markModalClean(modalId) {
+  dirtyModals.delete(modalId);
+}
+
+export function hasUnsavedChanges() {
+  return dirtyModals.size > 0;
+}
+
 export function openModal(modalId) {
+  markModalClean(modalId);
   const el = $(modalId);
   if (el) el.classList.remove("hidden");
 }
 
 export function closeModal(modalId) {
+  markModalClean(modalId);
   if (modalId === "scanner-modal") {
     closeScannerModal();
     return;
@@ -39,9 +61,33 @@ export function closeModal(modalId) {
   if (el) el.classList.add("hidden");
 }
 
+export function openConfirmModal({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", onConfirm }) {
+  pendingConfirmHandler = onConfirm;
+  elements.confirmTitle.textContent = title;
+  elements.confirmMessage.textContent = message;
+  elements.confirmOkBtn.textContent = confirmLabel;
+  elements.confirmCancelBtn.textContent = cancelLabel;
+  openModal("confirm-modal");
+}
+
+export function requestCloseModal(modalId) {
+  if (!GUARDED_FORM_MODALS.has(modalId) || !dirtyModals.has(modalId)) {
+    closeModal(modalId);
+    return;
+  }
+  openConfirmModal({
+    title: "Discard changes?",
+    message: "You have unsaved entries. Close without saving?",
+    confirmLabel: "Discard",
+    cancelLabel: "Keep Editing",
+    onConfirm: () => closeModal(modalId)
+  });
+}
+
 export function closeAllModals() {
   closeScannerModal();
-  pendingDeleteHandler = null;
+  pendingConfirmHandler = null;
+  dirtyModals.clear();
   ALL_MODAL_IDS.forEach((id) => {
     const el = $(id);
     if (el) el.classList.add("hidden");
@@ -76,22 +122,58 @@ export function closeScannerModal() {
   elements.scannerModal.classList.add("hidden");
 }
 
+export function openImageModal(src, title = "Product Photo") {
+  if (!src) return;
+  elements.imageModalTitle.textContent = title;
+  elements.imageModalImg.src = src;
+  elements.imageModalImg.alt = title;
+  openModal("image-modal");
+}
+
 export function openDeleteConfirm(product, onConfirm) {
-  pendingDeleteHandler = onConfirm;
-  elements.confirmMessage.textContent = `Delete "${product.name}"? Existing transaction history will remain.`;
-  openModal("confirm-modal");
+  openConfirmModal({
+    title: "Delete Product",
+    message: `Delete "${product.name}"? Existing transaction history will remain.`,
+    confirmLabel: "Delete",
+    cancelLabel: "Cancel",
+    onConfirm
+  });
 }
 
 export function initModals() {
+  const trackDirty = (e) => {
+    const modal = e.target.closest(".modal-backdrop");
+    if (modal && GUARDED_FORM_MODALS.has(modal.id)) {
+      dirtyModals.add(modal.id);
+    }
+  };
+  document.addEventListener("input", trackDirty);
+  document.addEventListener("change", trackDirty);
+
   document.addEventListener("click", (e) => {
     const closeBtn = e.target.closest("[data-close-modal]");
     if (closeBtn) {
-      closeModal(closeBtn.dataset.closeModal);
+      requestCloseModal(closeBtn.dataset.closeModal);
       return;
     }
     const backdrop = e.target.closest(".modal-backdrop");
     if (backdrop && e.target === backdrop) {
-      closeModal(backdrop.id);
+      requestCloseModal(backdrop.id);
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!elements.confirmModal.classList.contains("hidden")) {
+      pendingConfirmHandler = null;
+      closeModal("confirm-modal");
+      return;
+    }
+    const openModalEl = ALL_MODAL_IDS.map((id) => $(id)).find(
+      (el) => el && !el.classList.contains("hidden")
+    );
+    if (openModalEl) {
+      requestCloseModal(openModalEl.id);
     }
   });
 
@@ -107,20 +189,20 @@ export function initModals() {
   });
 
   elements.confirmCancelBtn.addEventListener("click", () => {
-    pendingDeleteHandler = null;
+    pendingConfirmHandler = null;
     closeModal("confirm-modal");
   });
 
   elements.confirmOkBtn.addEventListener("click", async () => {
-    if (!pendingDeleteHandler) return;
-    const handler = pendingDeleteHandler;
-    pendingDeleteHandler = null;
+    if (!pendingConfirmHandler) return;
+    const handler = pendingConfirmHandler;
+    pendingConfirmHandler = null;
     elements.confirmOkBtn.disabled = true;
     try {
       await handler();
       closeModal("confirm-modal");
     } catch (err) {
-      notifyError("Delete confirm error", err, "Could not complete deletion.");
+      notifyError("Confirm action error", err, "Could not complete action.");
     } finally {
       elements.confirmOkBtn.disabled = false;
     }

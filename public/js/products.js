@@ -4,7 +4,7 @@ import {
   updateProduct,
   updateProductImages
 } from "./db.js";
-import { closeModal, openDeleteConfirm, openModal, openScannerModal } from "./modals.js";
+import { closeModal, openDeleteConfirm, openImageModal, openModal, openScannerModal } from "./modals.js";
 import { paginateItems, renderPagination } from "./pagination.js";
 import { state } from "./state.js";
 import { deleteProductImages, uploadProductImages } from "./storage.js";
@@ -47,6 +47,9 @@ const elements = {
   initialStock: $("prod-initial-stock"),
   initialStockWrap: $("prod-initial-stock-wrap"),
   moreDetails: $("prod-more-details"),
+  cameraBtn: $("prod-camera-btn"),
+  uploadBtn: $("prod-upload-btn"),
+  cameraInput: $("prod-camera-input"),
   imageInput: $("prod-image"),
   imagePreview: $("prod-image-preview"),
   imageClearBtn: $("prod-image-clear"),
@@ -131,6 +134,7 @@ export function startEditProduct(productId) {
   elements.price.value = p.sellingPrice ?? 0;
   state.selectedImageFile = null;
   state.removeExistingImage = false;
+  elements.cameraInput.value = "";
   elements.imageInput.value = "";
   setImagePreview(p.thumbUrl || p.imageUrl || "");
   elements.moreDetails.open = Boolean(p.category || p.imageUrl);
@@ -158,6 +162,10 @@ export function renderProductDetail(switchViewFn) {
   elements.detailName.textContent = p.name;
   elements.detailMeta.textContent = meta;
   const detailImgSrc = p.imageUrl || p.thumbUrl;
+  elements.detailImageWrap.classList.toggle("has-photo", Boolean(detailImgSrc));
+  elements.detailImageWrap.title = detailImgSrc ? "Click to view full-size photo" : "";
+  elements.detailImageWrap.dataset.fullSrc = detailImgSrc || "";
+  elements.detailImageWrap.dataset.fullTitle = p.name || "Product Photo";
   elements.detailImageWrap.innerHTML = detailImgSrc
     ? `<img src="${escapeHtml(detailImgSrc)}" alt="${escapeHtml(p.name)}" loading="lazy" />`
     : PLACEHOLDER_ICON;
@@ -309,6 +317,11 @@ export function requestDeleteProduct(productId) {
 }
 
 export function initProducts() {
+  elements.detailImageWrap.addEventListener("click", () => {
+    const src = elements.detailImageWrap.dataset.fullSrc;
+    if (src) openImageModal(src, elements.detailImageWrap.dataset.fullTitle);
+  });
+
   elements.fabAddProduct.addEventListener("click", () => openProductModal(false));
 
   elements.scanSkuBtn.addEventListener("click", () => {
@@ -318,20 +331,26 @@ export function initProducts() {
     });
   });
 
-  elements.imageInput.addEventListener("change", (e) => {
-    const file = e.target.files?.[0];
+  function handleSelectedImage(file) {
     if (!file) return;
     revokePreviewUrl();
     state.selectedImageFile = file;
     state.removeExistingImage = false;
     state.previewObjectUrl = URL.createObjectURL(file);
     setImagePreview(state.previewObjectUrl);
-  });
+  }
+
+  elements.cameraBtn.addEventListener("click", () => elements.cameraInput.click());
+  elements.uploadBtn.addEventListener("click", () => elements.imageInput.click());
+
+  elements.cameraInput.addEventListener("change", (e) => handleSelectedImage(e.target.files?.[0]));
+  elements.imageInput.addEventListener("change", (e) => handleSelectedImage(e.target.files?.[0]));
 
   elements.imageClearBtn.addEventListener("click", () => {
     revokePreviewUrl();
     state.selectedImageFile = null;
     state.removeExistingImage = true;
+    elements.cameraInput.value = "";
     elements.imageInput.value = "";
     setImagePreview("");
   });

@@ -127,7 +127,16 @@ function resetStockModal(prefix, preselectProductId = "") {
   m.lookup.value = "";
   m.lookupHint.classList.add("hidden");
   m.lookupHint.textContent = "";
-  if (preselectProductId) m.product.value = preselectProductId;
+  if (preselectProductId) {
+    m.product.value = preselectProductId;
+    const product = state.products.find((p) => p.id === preselectProductId);
+    if (product) {
+      m.lookup.value = product.sku || product.name;
+      m.lookupHint.textContent = `Selected: ${product.name} (Stock: ${Number(product.currentStock) || 0} ${normalizeUnit(product.unit)})`;
+      m.lookupHint.classList.remove("hidden");
+    }
+  }
+  m.product.dispatchEvent(new Event("change", { bubbles: true }));
   syncModalPrice(prefix);
   updateModalTotal(prefix);
 }

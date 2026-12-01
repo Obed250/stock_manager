@@ -378,7 +378,7 @@
     <div class="modal-card">
       <div class="panel-head">
         <h3 id="product-form-title">Add Product</h3>
-        <button type="button" id="close-product-modal" class="btn btn-ghost btn-sm">Close</button>
+        <button type="button" id="close-product-modal" class="btn btn-ghost btn-sm" data-close-modal="product-modal">Close</button>
       </div>
       <form id="product-form" class="stack compact-form">
         <input type="hidden" id="prod-edit-id" />
@@ -416,8 +416,26 @@
                 </svg>
               </div>
               <div class="image-picker-controls">
-                <input type="file" id="prod-image" accept="image/*" aria-label="Product photo" />
-                <button type="button" id="prod-image-clear" class="btn btn-ghost btn-xs hidden">Remove photo</button>
+                <div class="image-picker-actions">
+                  <button type="button" id="prod-camera-btn" class="btn btn-outline btn-xs" title="Take a photo with camera">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                      <circle cx="12" cy="13" r="4"></circle>
+                    </svg>
+                    <span>Camera</span>
+                  </button>
+                  <button type="button" id="prod-upload-btn" class="btn btn-outline btn-xs" title="Choose image from device">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="17 8 12 3 7 8"></polyline>
+                      <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    <span>Upload</span>
+                  </button>
+                  <button type="button" id="prod-image-clear" class="btn btn-ghost btn-xs hidden">Remove</button>
+                </div>
+                <input type="file" id="prod-camera-input" class="hidden" accept="image/*" capture="environment" aria-label="Take product photo" />
+                <input type="file" id="prod-image" class="hidden" accept="image/*" aria-label="Upload product photo" />
               </div>
             </div>
           </div>
@@ -535,7 +553,7 @@
     <div class="modal-card">
       <div class="panel-head">
         <h3 id="scanner-title">Scan Barcode or QR Code</h3>
-        <button type="button" id="close-scanner-btn" class="btn btn-ghost btn-sm">Close</button>
+        <button type="button" id="close-scanner-btn" class="btn btn-ghost btn-sm" data-close-modal="scanner-modal">Close</button>
       </div>
       <p class="muted">Point your camera at a QR code or barcode, or type the code manually below.</p>
       <div class="scanner-stage">
@@ -546,6 +564,19 @@
         <input type="text" id="scanner-manual-input" maxlength="60" placeholder="Type code manually if camera fails..." />
         <button type="submit" class="btn btn-primary btn-sm">Use Code</button>
       </form>
+    </div>
+  </div>
+
+  <!-- Full-Size Product Image Modal -->
+  <div id="image-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="image-modal-title">
+    <div class="modal-card image-modal-card">
+      <div class="panel-head">
+        <h3 id="image-modal-title">Product Photo</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="image-modal">Close</button>
+      </div>
+      <div class="full-image-stage">
+        <img id="image-modal-img" src="" alt="" />
+      </div>
     </div>
   </div>
 

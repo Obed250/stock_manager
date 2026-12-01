@@ -2,7 +2,7 @@ import { logOut, signInEmail, signInGoogle, subscribeAuth } from "./auth.js";
 import { initCustomSelects } from "./custom-select.js";
 import { initDashboard, renderDashboard } from "./dashboard.js";
 import { subscribeProducts, subscribeTransactions } from "./db.js";
-import { closeAllModals, initModals } from "./modals.js";
+import { closeAllModals, hasUnsavedChanges, initModals } from "./modals.js";
 import {
   initProducts,
   renderProductDetail,
@@ -30,8 +30,38 @@ import {
 import { $, getFriendlyError, notifyError, setSubmitting, showToast } from "./utils.js";
 
 const SESSION_KEY = "stock_manager_session_start";
+const LAST_VIEW_KEY = "stock_manager_last_view";
 const SESSION_MAX_MS = 6 * 60 * 60 * 1000;
 let sessionTimer = null;
+
+function saveLastView(viewName, productId = null) {
+  try {
+    sessionStorage.setItem(LAST_VIEW_KEY, JSON.stringify({ viewName, productId }));
+  } catch {
+    // ignore
+  }
+}
+
+function getLastView() {
+  try {
+    const raw = sessionStorage.getItem(LAST_VIEW_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const allowed = new Set(["dashboard", "products", "transactions", "product-detail"]);
+    if (!parsed || !allowed.has(parsed.viewName)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearLastView() {
+  try {
+    sessionStorage.removeItem(LAST_VIEW_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 const elements = {
   authScreen: $("auth-screen"),
@@ -107,6 +137,7 @@ export function switchView(viewName) {
   elements.fabAddProduct.classList.toggle("hidden", viewName !== "products");
   elements.fabHomeWrap.classList.toggle("hidden", viewName !== "dashboard");
   closeFabMenu();
+  saveLastView(viewName, viewName === "product-detail" ? state.selectedProductId : null);
   updateNavIndicators(prevView !== viewName);
   if (viewName === "dashboard" && state.user) {
     renderDashboard();
@@ -188,6 +219,7 @@ subscribeAuth((user) => {
 
   if (!user) {
     clearSessionStart();
+    clearLastView();
     closeAllModals();
     closeFabMenu();
     resetStore();
@@ -210,7 +242,16 @@ subscribeAuth((user) => {
   if (!hasCache) {
     setLoading(true, true);
   }
-  requestAnimationFrame(() => updateNavIndicators(false));
+  const saved = getLastView();
+  if (saved) {
+    if (saved.viewName === "product-detail" && saved.productId) {
+      state.selectedProductId = saved.productId;
+      renderProductDetail(switchView);
+    }
+    switchView(saved.viewName);
+  } else {
+    requestAnimationFrame(() => updateNavIndicators(false));
+  }
 
   unsubProducts = subscribeProducts(
     user.uid,
@@ -339,6 +380,13 @@ elements.detailEditBtn.addEventListener("click", () => {
 });
 
 window.addEventListener("resize", () => updateNavIndicators(false));
+
+window.addEventListener("beforeunload", (e) => {
+  if (hasUnsavedChanges()) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
 
 elements.detailAllTxBtn.addEventListener("click", () => {
   const p = state.products.find((item) => item.id === state.selectedProductId);
