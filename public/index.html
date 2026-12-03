@@ -561,9 +561,11 @@
       </div>
       <p id="scanner-error" class="form-error hidden" role="alert"></p>
       <form id="scanner-manual-form" class="input-with-btn">
-        <input type="text" id="scanner-manual-input" maxlength="60" placeholder="Type code manually if camera fails..." />
-        <button type="submit" class="btn btn-primary btn-sm">Use Code</button>
+        <input type="text" id="scanner-manual-input" maxlength="60" placeholder="Type code manually..." />
+        <button type="button" id="scanner-photo-btn" class="btn btn-outline btn-sm" title="Scan barcode from photo">Photo</button>
+        <button type="submit" class="btn btn-primary btn-sm">Use</button>
       </form>
+      <input type="file" id="scanner-photo-input" class="hidden" accept="image/*" capture="environment" aria-label="Scan barcode from photo" />
     </div>
   </div>
 

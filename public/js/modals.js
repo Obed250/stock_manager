@@ -1,4 +1,4 @@
-import { startScanner, stopScanner } from "./scanner.js";
+import { scanBarcodeFromFile, startScanner, stopScanner } from "./scanner.js";
 import { $, notifyError } from "./utils.js";
 
 const ALL_MODAL_IDS = [
@@ -27,6 +27,8 @@ const elements = {
   scannerError: $("scanner-error"),
   scannerManualForm: $("scanner-manual-form"),
   scannerManualInput: $("scanner-manual-input"),
+  scannerPhotoBtn: $("scanner-photo-btn"),
+  scannerPhotoInput: $("scanner-photo-input"),
   closeScannerBtn: $("close-scanner-btn"),
   confirmModal: $("confirm-modal"),
   confirmTitle: $("confirm-title"),
@@ -186,6 +188,30 @@ export function initModals() {
     const cb = activeScannerCallback;
     closeScannerModal();
     if (cb) cb(code);
+  });
+
+  elements.scannerPhotoBtn.addEventListener("click", () => {
+    elements.scannerPhotoInput.click();
+  });
+
+  elements.scannerPhotoInput.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    elements.scannerPhotoInput.value = "";
+    if (!file) return;
+    try {
+      const code = await scanBarcodeFromFile("scanner-reader", file);
+      if (code) {
+        const cb = activeScannerCallback;
+        closeScannerModal();
+        if (cb) cb(code);
+      } else {
+        elements.scannerError.textContent = "No barcode or QR code detected in that photo.";
+        elements.scannerError.classList.remove("hidden");
+      }
+    } catch {
+      elements.scannerError.textContent = "Could not read a barcode or QR code from that photo.";
+      elements.scannerError.classList.remove("hidden");
+    }
   });
 
   elements.confirmCancelBtn.addEventListener("click", () => {
