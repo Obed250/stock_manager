@@ -15,6 +15,7 @@ import {
   state
 } from "../public/js/state.js";
 import {
+  classifyImageScanError,
   classifyScannerError,
   computeQrBox,
   computeZoomPresets,
@@ -208,6 +209,16 @@ test("scanner helpers detect iOS, size wide 1D qrbox, compute zoom presets, and 
 
   const noCamErr = classifyScannerError({ name: "NotFoundError" }, true);
   assert.equal(noCamErr.code, "not-found");
+  assert.equal(noCamErr.title, "Camera Not Found");
   assert.equal(noCamErr.canRetry, false);
+
+  const imgErr = classifyImageScanError(new Error("QR code parse error"));
+  assert.equal(imgErr.code, "image-no-code");
+  assert.equal(imgErr.title, "No Code Found");
+  assert.equal(imgErr.canRetry, false);
+
+  const libErr = classifyImageScanError(new Error("Could not load html5-qrcode library."));
+  assert.equal(libErr.code, "library-load-failed");
+  assert.equal(libErr.canRetry, true);
 });
 

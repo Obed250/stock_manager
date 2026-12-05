@@ -80,6 +80,7 @@ export function classifyScannerError(err, ios = isIOSDevice()) {
   ) {
     return {
       code: "permission-denied",
+      title: "Camera Permission Blocked",
       canRetry: true,
       message: ios
         ? "Camera permission is blocked. Tap aA (or the settings icon) in the address bar → Website Settings → Camera → Allow, then tap Retry Camera."
@@ -95,8 +96,9 @@ export function classifyScannerError(err, ios = isIOSDevice()) {
   ) {
     return {
       code: "not-found",
+      title: "Camera Not Found",
       canRetry: false,
-      message: "No camera was found on this device. Type the code manually below."
+      message: "No camera was found on this device. Choose an image from Gallery or type the code manually below."
     };
   }
 
@@ -109,6 +111,7 @@ export function classifyScannerError(err, ios = isIOSDevice()) {
   ) {
     return {
       code: "camera-busy",
+      title: "Camera Unavailable",
       canRetry: true,
       message: "Camera is busy in another app or tab. Close other camera apps and tap Retry Camera."
     };
@@ -116,8 +119,30 @@ export function classifyScannerError(err, ios = isIOSDevice()) {
 
   return {
     code: "start-failed",
+    title: "Camera Error",
     canRetry: true,
-    message: "Unable to start camera scanner. Tap Retry Camera or type the code below."
+    message: "Unable to start camera scanner. Tap Retry Camera, choose an image, or type the code below."
+  };
+}
+
+export function classifyImageScanError(err) {
+  const rawMessage = typeof err === "string" ? err : err?.message || "";
+  const lower = rawMessage.toLowerCase();
+
+  if (lower.includes("could not load html5-qrcode")) {
+    return {
+      code: "library-load-failed",
+      title: "Scanner Library Unavailable",
+      canRetry: true,
+      message: "Could not load the barcode decoder. Check your internet connection and try again."
+    };
+  }
+
+  return {
+    code: "image-no-code",
+    title: "No Code Found",
+    canRetry: false,
+    message: "No barcode or QR code could be read from that image. Try a sharper photo or enter the code manually."
   };
 }
 
@@ -392,7 +417,14 @@ async function safeStopInstance(inst) {
   }
 }
 
-export async function startScanner({ readerId, onDetected, onError, onCapabilities, onPermissionStatus }) {
+export async function startScanner({
+  readerId,
+  onDetected,
+  onStarted,
+  onError,
+  onCapabilities,
+  onPermissionStatus
+}) {
   const mySession = ++scannerSessionId;
   await stopScanner({ preserveSession: true });
   if (mySession !== scannerSessionId) return;
@@ -417,8 +449,9 @@ export async function startScanner({ readerId, onDetected, onError, onCapabiliti
   if (perm.state === "insecure") {
     onError({
       code: "insecure",
+      title: "HTTPS Required",
       canRetry: false,
-      message: "Camera access requires HTTPS. Open this app over HTTPS or type the code below."
+      message: "Camera access requires HTTPS. Open this app over HTTPS, choose an image, or type the code below."
     });
     return;
   }
@@ -426,8 +459,9 @@ export async function startScanner({ readerId, onDetected, onError, onCapabiliti
   if (perm.state === "unsupported") {
     onError({
       code: "unsupported",
+      title: "Camera Unsupported",
       canRetry: false,
-      message: "Camera access is unavailable in this browser. Type the code below instead."
+      message: "Camera access is unavailable in this browser. Choose an image from Gallery or type the code below."
     });
     return;
   }
@@ -498,6 +532,10 @@ export async function startScanner({ readerId, onDetected, onError, onCapabiliti
       return;
     }
 
+    if (onStarted) {
+      onStarted();
+    }
+
     let initialTuningDone = false;
     const reportCaps = async (allowTuning) => {
       if (mySession !== scannerSessionId || html5QrInstance !== inst) return;
@@ -542,6 +580,10 @@ export async function startScanner({ readerId, onDetected, onError, onCapabiliti
       await safeStopInstance(inst);
       return;
     }
+
+    if (onStarted) {
+      onStarted();
+    }
     await stopScanner();
     onError(classifyScannerError(err, ios));
   }
@@ -570,4 +612,40 @@ export async function stopScanner({ preserveSession = false } = {}) {
   userAdjustedZoom = false;
 
   await safeStopInstance(inst);
+}
+
+export async function scanImageFile(file, fileReaderId = "scanner-file-reader") {
+  if (!file) {
+    throw classifyImageScanError(new Error("No file selected"));
+  }
+  const Html5Qrcode = await preloadScanner();
+  if (!Html5Qrcode) {
+    throw classifyImageScanError(new Error("Could not load html5-qrcode library."));
+  }
+
+  const ios = isIOSDevice();
+  const formats = getSupportedFormats();
+  const constructorConfig = {
+    verbose: false,
+    ...(formats ? { formatsToSupport: formats } : {}),
+    experimentalFeatures: { useBarCodeDetectorIfSupported: !ios }
+  };
+
+  const fileInst = new Html5Qrcode(fileReaderId, constructorConfig);
+  try {
+    const decodedText = await fileInst.scanFile(file, false);
+    const code = (decodedText || "").trim();
+    if (!code) {
+      throw new Error("Empty barcode result");
+    }
+    return code;
+  } catch (err) {
+    throw classifyImageScanError(err);
+  } finally {
+    try {
+      fileInst.clear();
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
 }

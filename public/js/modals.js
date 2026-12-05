@@ -1,6 +1,7 @@
 import {
   cycleZoom,
   preloadScanner,
+  scanImageFile,
   startScanner,
   stopScanner,
   toggleTorch
@@ -34,17 +35,27 @@ const dirtyModals = new Set();
 let activeScannerCallback = null;
 let activePermissionStatus = null;
 let pendingConfirmHandler = null;
+let isScanningGalleryImage = false;
+let scannerCameraActive = false;
 
 const elements = {
   scannerModal: $("scanner-modal"),
+  scannerStage: $("scanner-stage"),
+  scannerStatusPill: $("scanner-status-pill"),
+  scannerStatusText: $("scanner-status-text"),
   scannerControls: $("scanner-controls"),
   scannerTorchBtn: $("scanner-torch-btn"),
   scannerTorchLabel: $("scanner-torch-label"),
   scannerZoomBtn: $("scanner-zoom-btn"),
   scannerZoomLabel: $("scanner-zoom-label"),
+  scannerGalleryBtn: $("scanner-gallery-btn"),
+  scannerGalleryLabel: $("scanner-gallery-label"),
+  scannerGalleryInput: $("scanner-gallery-input"),
   scannerErrorWrap: $("scanner-error-wrap"),
+  scannerErrorTitle: $("scanner-error-title"),
   scannerError: $("scanner-error"),
   scannerRetryBtn: $("scanner-retry-btn"),
+  scannerErrorGalleryBtn: $("scanner-error-gallery-btn"),
   scannerManualForm: $("scanner-manual-form"),
   scannerManualInput: $("scanner-manual-input"),
   closeScannerBtn: $("close-scanner-btn"),
@@ -68,6 +79,15 @@ function detachPermissionListener() {
   }
 }
 
+function setScannerStatus(message) {
+  if (!message) {
+    elements.scannerStatusPill.classList.add("hidden");
+    return;
+  }
+  elements.scannerStatusText.textContent = message;
+  elements.scannerStatusPill.classList.remove("hidden");
+}
+
 function updateTorchUI(isOn) {
   elements.scannerTorchBtn.classList.toggle("active", Boolean(isOn));
   elements.scannerTorchBtn.setAttribute("aria-pressed", isOn ? "true" : "false");
@@ -78,30 +98,43 @@ function updateZoomUI(value) {
   const numeric = Number(value) || 1;
   const formatted = Number.isInteger(numeric) ? String(numeric) : numeric.toFixed(1);
   elements.scannerZoomLabel.textContent = `${formatted}x`;
+  elements.scannerZoomBtn.classList.toggle("is-zoomed", !elements.scannerZoomBtn.disabled && numeric > 1.05);
 }
 
 function resetScannerControls() {
-  elements.scannerControls.classList.add("hidden");
-  elements.scannerTorchBtn.classList.add("hidden");
-  elements.scannerZoomBtn.classList.add("hidden");
+  scannerCameraActive = false;
+  elements.scannerStage.classList.remove("is-scanning");
+  elements.scannerTorchBtn.disabled = true;
+  elements.scannerTorchBtn.title = "Flashlight unavailable on this camera";
+  elements.scannerZoomBtn.disabled = true;
+  elements.scannerZoomBtn.title = "Zoom unavailable on this camera";
   updateTorchUI(false);
   updateZoomUI(1);
 }
 
 function clearScannerError() {
   elements.scannerErrorWrap.classList.add("hidden");
+  elements.scannerErrorTitle.textContent = "";
   elements.scannerError.textContent = "";
   elements.scannerRetryBtn.classList.add("hidden");
+  elements.scannerStage.classList.remove("has-error");
 }
 
-function showScannerError(errInfo) {
+function showScannerError(errInfo, { keepCameraRunning = false } = {}) {
+  const title = (typeof errInfo === "object" && errInfo?.title) || "Camera Unavailable";
   const message = typeof errInfo === "string" ? errInfo : errInfo?.message || "Unable to start camera scanner.";
   const canRetry = typeof errInfo === "object" && Boolean(errInfo?.canRetry);
-  resetScannerControls();
+
+  setScannerStatus("");
+  if (!keepCameraRunning) {
+    resetScannerControls();
+    elements.scannerStage.classList.add("has-error");
+  }
+  elements.scannerErrorTitle.textContent = title;
   elements.scannerError.textContent = message;
   elements.scannerRetryBtn.classList.toggle("hidden", !canRetry);
   elements.scannerErrorWrap.classList.remove("hidden");
-  if (!canRetry) {
+  if (!canRetry && !keepCameraRunning) {
     elements.scannerManualInput.focus();
   }
 }
@@ -110,9 +143,19 @@ function launchCameraScanner() {
   if (!isScannerModalOpen()) return;
   clearScannerError();
   resetScannerControls();
+  setScannerStatus("Starting camera…");
 
   startScanner({
     readerId: "scanner-reader",
+    onStarted: () => {
+      if (!isScannerModalOpen()) return;
+      scannerCameraActive = true;
+      elements.scannerStage.classList.remove("has-error");
+      elements.scannerStage.classList.add("is-scanning");
+      if (!isScanningGalleryImage) {
+        setScannerStatus("");
+      }
+    },
     onDetected: (code) => {
       const cb = activeScannerCallback;
       closeScannerModal();
@@ -120,9 +163,14 @@ function launchCameraScanner() {
     },
     onCapabilities: ({ torchSupported, torchOn, zoomSupported, zoomValue }) => {
       if (!isScannerModalOpen()) return;
-      elements.scannerTorchBtn.classList.toggle("hidden", !torchSupported);
-      elements.scannerZoomBtn.classList.toggle("hidden", !zoomSupported);
-      elements.scannerControls.classList.toggle("hidden", !torchSupported && !zoomSupported);
+      elements.scannerTorchBtn.disabled = !torchSupported;
+      elements.scannerTorchBtn.title = torchSupported
+        ? "Toggle flashlight"
+        : "Flashlight unavailable on this camera";
+      elements.scannerZoomBtn.disabled = !zoomSupported;
+      elements.scannerZoomBtn.title = zoomSupported
+        ? "Adjust camera zoom"
+        : "Zoom unavailable on this camera";
       updateTorchUI(torchOn);
       updateZoomUI(zoomValue);
     },
@@ -141,6 +189,51 @@ function launchCameraScanner() {
       showScannerError(errInfo);
     }
   });
+}
+
+function triggerGalleryPicker() {
+  if (isScanningGalleryImage || !elements.scannerGalleryInput) return;
+  elements.scannerGalleryInput.value = "";
+  elements.scannerGalleryInput.click();
+}
+
+async function handleGalleryFileSelection(file) {
+  if (!file || isScanningGalleryImage || !isScannerModalOpen()) return;
+  isScanningGalleryImage = true;
+  elements.scannerGalleryBtn.disabled = true;
+  elements.scannerGalleryLabel.textContent = "Scanning…";
+  clearScannerError();
+  setScannerStatus("Scanning image…");
+
+  try {
+    const code = await scanImageFile(file);
+    if (!isScannerModalOpen()) return;
+    const cb = activeScannerCallback;
+    closeScannerModal();
+    if (cb) cb(code);
+  } catch (errInfo) {
+    if (!isScannerModalOpen()) return;
+    const normalizedErr =
+      errInfo && typeof errInfo === "object" && "message" in errInfo
+        ? { ...errInfo, canRetry: !scannerCameraActive }
+        : {
+            code: "image-no-code",
+            title: "No Code Found",
+            canRetry: !scannerCameraActive,
+            message: "No barcode or QR code could be read from that image. Try a sharper photo or enter the code manually."
+          };
+    showScannerError(normalizedErr, { keepCameraRunning: scannerCameraActive });
+  } finally {
+    isScanningGalleryImage = false;
+    elements.scannerGalleryBtn.disabled = false;
+    elements.scannerGalleryLabel.textContent = "Gallery";
+    if (elements.scannerGalleryInput) {
+      elements.scannerGalleryInput.value = "";
+    }
+    if (isScannerModalOpen() && scannerCameraActive) {
+      setScannerStatus("");
+    }
+  }
 }
 
 export function markModalClean(modalId) {
@@ -213,9 +306,16 @@ export function openScannerModal(onCode) {
 
 export function closeScannerModal() {
   activeScannerCallback = null;
+  isScanningGalleryImage = false;
   detachPermissionListener();
+  setScannerStatus("");
   resetScannerControls();
   clearScannerError();
+  elements.scannerGalleryBtn.disabled = false;
+  elements.scannerGalleryLabel.textContent = "Gallery";
+  if (elements.scannerGalleryInput) {
+    elements.scannerGalleryInput.value = "";
+  }
   stopScanner();
   elements.scannerModal.classList.add("hidden");
 }
@@ -278,36 +378,50 @@ export function initModals() {
   document.addEventListener("visibilitychange", () => {
     if (!isScannerModalOpen()) return;
     if (document.hidden) {
+      setScannerStatus("");
       resetScannerControls();
       stopScanner();
-    } else {
+    } else if (!isScanningGalleryImage) {
       launchCameraScanner();
     }
   });
-
-  elements.closeScannerBtn.addEventListener("click", closeScannerModal);
 
   elements.scannerRetryBtn.addEventListener("click", () => {
     launchCameraScanner();
   });
 
+  elements.scannerGalleryBtn.addEventListener("click", triggerGalleryPicker);
+  elements.scannerErrorGalleryBtn.addEventListener("click", triggerGalleryPicker);
+  elements.scannerGalleryInput.addEventListener("change", () => {
+    const file = elements.scannerGalleryInput.files?.[0];
+    if (file) {
+      handleGalleryFileSelection(file);
+    }
+  });
+
   elements.scannerTorchBtn.addEventListener("click", async () => {
+    if (elements.scannerTorchBtn.disabled) return;
     elements.scannerTorchBtn.disabled = true;
     try {
       const isOn = await toggleTorch();
       updateTorchUI(isOn);
     } finally {
-      elements.scannerTorchBtn.disabled = false;
+      if (isScannerModalOpen() && scannerCameraActive) {
+        elements.scannerTorchBtn.disabled = false;
+      }
     }
   });
 
   elements.scannerZoomBtn.addEventListener("click", async () => {
+    if (elements.scannerZoomBtn.disabled) return;
     elements.scannerZoomBtn.disabled = true;
     try {
       const nextZoom = await cycleZoom();
       updateZoomUI(nextZoom);
     } finally {
-      elements.scannerZoomBtn.disabled = false;
+      if (isScannerModalOpen() && scannerCameraActive) {
+        elements.scannerZoomBtn.disabled = false;
+      }
     }
   });
 

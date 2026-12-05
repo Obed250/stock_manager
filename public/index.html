@@ -549,24 +549,63 @@
   </div>
 
   <!-- Camera Barcode / QR Scanner Modal -->
-  <div id="scanner-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scanner-title">
+  <div id="scanner-modal" class="modal-backdrop scanner-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scanner-title">
     <div class="modal-card scanner-modal-card">
-      <div class="panel-head">
-        <h3 id="scanner-title">Scan Barcode or QR Code</h3>
-        <button type="button" id="close-scanner-btn" class="btn btn-ghost btn-sm" data-close-modal="scanner-modal">Close</button>
-      </div>
-      <p class="muted">Point your camera at a QR code or barcode (hold 15–20 cm back for 1D barcodes), or type the code below.</p>
-      <div class="scanner-stage">
-        <div id="scanner-reader"></div>
-        <div id="scanner-controls" class="scanner-controls hidden">
-          <button type="button" id="scanner-torch-btn" class="scanner-pill-btn hidden" aria-pressed="false" title="Toggle flashlight">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <header class="scanner-header">
+        <div class="scanner-header-bar">
+          <button type="button" id="scanner-back-btn" class="scanner-icon-btn" data-close-modal="scanner-modal" aria-label="Close scanner" title="Back">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+          </button>
+          <h3 id="scanner-title" class="scanner-title">Scan Barcode or QR Code</h3>
+          <button type="button" id="close-scanner-btn" class="scanner-close-pill" data-close-modal="scanner-modal">Close</button>
+        </div>
+        <div class="scanner-subtitle-row">
+          <span class="scanner-subtitle-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+              <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+              <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+              <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+              <line x1="7" y1="12" x2="17" y2="12"></line>
+            </svg>
+          </span>
+          <p class="scanner-subtitle">Point your camera at a QR code or barcode (hold <span class="nowrap">15–20 cm</span> back for best results).</p>
+        </div>
+      </header>
+
+      <div class="scanner-body">
+        <div id="scanner-stage" class="scanner-stage">
+          <div id="scanner-reader"></div>
+          <div id="scanner-file-reader" class="scanner-file-reader" aria-hidden="true"></div>
+
+          <div class="scanner-overlay" aria-hidden="true">
+            <div class="scanner-reticle">
+              <span class="reticle-corner corner-tl"></span>
+              <span class="reticle-corner corner-tr"></span>
+              <span class="reticle-corner corner-bl"></span>
+              <span class="reticle-corner corner-br"></span>
+              <span class="scanner-laser"></span>
+            </div>
+          </div>
+
+          <div id="scanner-status-pill" class="scanner-status-pill hidden" role="status" aria-live="polite">
+            <span class="scanner-spinner" aria-hidden="true"></span>
+            <span id="scanner-status-text">Starting camera…</span>
+          </div>
+        </div>
+
+        <div id="scanner-controls" class="scanner-controls-dock" role="toolbar" aria-label="Scanner camera controls">
+          <button type="button" id="scanner-torch-btn" class="scanner-ctrl-btn" aria-pressed="false" disabled title="Flashlight unavailable on this camera">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
             </svg>
             <span id="scanner-torch-label">Flash</span>
           </button>
-          <button type="button" id="scanner-zoom-btn" class="scanner-pill-btn hidden" title="Change camera zoom">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <span class="scanner-ctrl-divider" aria-hidden="true"></span>
+          <button type="button" id="scanner-zoom-btn" class="scanner-ctrl-btn" disabled title="Zoom unavailable on this camera">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               <line x1="11" y1="8" x2="11" y2="14"></line>
@@ -574,15 +613,74 @@
             </svg>
             <span id="scanner-zoom-label">1x</span>
           </button>
+          <span class="scanner-ctrl-divider" aria-hidden="true"></span>
+          <button type="button" id="scanner-gallery-btn" class="scanner-ctrl-btn" title="Scan barcode or QR code from an image">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <polyline points="21 15 16 10 5 21"></polyline>
+            </svg>
+            <span id="scanner-gallery-label">Gallery</span>
+          </button>
+          <input type="file" id="scanner-gallery-input" class="hidden" accept="image/*" aria-label="Select image for barcode or QR recognition" />
+        </div>
+
+        <div id="scanner-error-wrap" class="scanner-error-card hidden" role="alert">
+          <div class="scanner-error-head">
+            <span class="scanner-error-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+            </span>
+            <div class="scanner-error-copy">
+              <strong id="scanner-error-title" class="scanner-error-title">Camera Unavailable</strong>
+              <p id="scanner-error" class="scanner-error-msg"></p>
+            </div>
+          </div>
+          <div class="scanner-error-actions">
+            <button type="button" id="scanner-retry-btn" class="scanner-action-btn scanner-action-secondary hidden">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+              <span>Retry Camera</span>
+            </button>
+            <button type="button" id="scanner-error-gallery-btn" class="scanner-action-btn scanner-action-primary">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+              <span>Choose Image</span>
+            </button>
+          </div>
         </div>
       </div>
-      <div id="scanner-error-wrap" class="scanner-error-wrap hidden">
-        <p id="scanner-error" class="form-error" role="alert"></p>
-        <button type="button" id="scanner-retry-btn" class="btn btn-outline btn-sm hidden">Retry Camera</button>
-      </div>
-      <form id="scanner-manual-form" class="input-with-btn">
-        <input type="text" id="scanner-manual-input" maxlength="60" placeholder="Type code manually if camera fails..." />
-        <button type="submit" class="btn btn-primary btn-sm">Use Code</button>
+
+      <form id="scanner-manual-form" class="scanner-manual-bar">
+        <div class="scanner-manual-input-wrap">
+          <svg class="scanner-manual-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect>
+            <path d="M6 8h.001"></path>
+            <path d="M10 8h.001"></path>
+            <path d="M14 8h.001"></path>
+            <path d="M18 8h.001"></path>
+            <path d="M8 12h.001"></path>
+            <path d="M12 12h.001"></path>
+            <path d="M16 12h.001"></path>
+            <path d="M7 16h10"></path>
+          </svg>
+          <input type="text" id="scanner-manual-input" maxlength="60" autocomplete="off" placeholder="Type code manually..." aria-label="Type barcode or QR code manually" />
+        </div>
+        <button type="submit" class="scanner-use-btn">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="9 12 11.2 14.2 15.5 9.8"></polyline>
+          </svg>
+          <span>Use Code</span>
+        </button>
       </form>
     </div>
   </div>
