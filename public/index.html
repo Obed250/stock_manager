@@ -12,7 +12,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
-  <link rel="stylesheet" href="css/styles.css?v=6" />
+  <link rel="stylesheet" href="css/styles.css?v=7" />
 </head>
 <body>
   <!-- Fixed Ambient Mesh Background -->
@@ -580,14 +580,11 @@
           <div id="scanner-reader"></div>
           <div id="scanner-file-reader" class="scanner-file-reader" aria-hidden="true"></div>
 
-          <div class="scanner-overlay" aria-hidden="true">
-            <div class="scanner-reticle">
-              <span class="reticle-corner corner-tl"></span>
-              <span class="reticle-corner corner-tr"></span>
-              <span class="reticle-corner corner-bl"></span>
-              <span class="reticle-corner corner-br"></span>
-              <span class="scanner-laser"></span>
-            </div>
+          <div id="scanner-overlay" class="scanner-overlay" aria-hidden="true">
+            <span class="reticle-corner corner-tl"></span>
+            <span class="reticle-corner corner-tr"></span>
+            <span class="reticle-corner corner-bl"></span>
+            <span class="reticle-corner corner-br"></span>
           </div>
 
           <div id="scanner-status-pill" class="scanner-status-pill hidden" role="status" aria-live="polite">
@@ -716,6 +713,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=6"></script>
+  <script type="module" src="js/app.js?v=7"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
-const CACHE_NAME = "stock-manager-v6";
+const CACHE_NAME = "stock-manager-v7";
 const APP_SHELL = [
   "/",
-  "/css/styles.css?v=6",
+  "/css/styles.css?v=7",
   "/manifest.webmanifest"
 ];
 

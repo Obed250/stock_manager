@@ -1,11 +1,12 @@
 import {
+  computeCornerTransforms,
   cycleZoom,
   preloadScanner,
   scanImageFile,
   startScanner,
   stopScanner,
   toggleTorch
-} from "./scanner.js?v=6";
+} from "./scanner.js?v=7";
 import { $, notifyError } from "./utils.js";
 
 const ALL_MODAL_IDS = [
@@ -41,6 +42,7 @@ let scannerCameraActive = false;
 const elements = {
   scannerModal: $("scanner-modal"),
   scannerStage: $("scanner-stage"),
+  scannerOverlay: $("scanner-overlay"),
   scannerStatusPill: $("scanner-status-pill"),
   scannerStatusText: $("scanner-status-text"),
   scannerControls: $("scanner-controls"),
@@ -101,9 +103,49 @@ function updateZoomUI(value) {
   elements.scannerZoomBtn.classList.toggle("is-zoomed", !elements.scannerZoomBtn.disabled && numeric > 1.05);
 }
 
+function resetReticleCorners() {
+  elements.scannerStage.classList.remove("is-locked");
+  if (!elements.scannerOverlay) return;
+  for (const prop of [
+    "--tl-x",
+    "--tl-y",
+    "--tr-x",
+    "--tr-y",
+    "--bl-x",
+    "--bl-y",
+    "--br-x",
+    "--br-y"
+  ]) {
+    elements.scannerOverlay.style.removeProperty(prop);
+  }
+}
+
+function updateReticleCorners(trackState) {
+  if (!trackState || !trackState.box || !elements.scannerOverlay) {
+    resetReticleCorners();
+    return;
+  }
+  const t = computeCornerTransforms(trackState.box, trackState.stageWidth, trackState.stageHeight);
+  if (!t) {
+    resetReticleCorners();
+    return;
+  }
+  const style = elements.scannerOverlay.style;
+  style.setProperty("--tl-x", `${t.tlX}px`);
+  style.setProperty("--tl-y", `${t.tlY}px`);
+  style.setProperty("--tr-x", `${t.trX}px`);
+  style.setProperty("--tr-y", `${t.trY}px`);
+  style.setProperty("--bl-x", `${t.blX}px`);
+  style.setProperty("--bl-y", `${t.blY}px`);
+  style.setProperty("--br-x", `${t.brX}px`);
+  style.setProperty("--br-y", `${t.brY}px`);
+  elements.scannerStage.classList.toggle("is-locked", Boolean(trackState.locked));
+}
+
 function resetScannerControls() {
   scannerCameraActive = false;
   elements.scannerStage.classList.remove("is-scanning");
+  resetReticleCorners();
   elements.scannerTorchBtn.disabled = true;
   elements.scannerTorchBtn.title = "Flashlight unavailable on this camera";
   elements.scannerZoomBtn.disabled = true;
@@ -155,6 +197,10 @@ function launchCameraScanner() {
       if (!isScanningGalleryImage) {
         setScannerStatus("");
       }
+    },
+    onTrack: (trackState) => {
+      if (!isScannerModalOpen()) return;
+      updateReticleCorners(trackState);
     },
     onDetected: (code) => {
       const cb = activeScannerCallback;

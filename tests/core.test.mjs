@@ -20,9 +20,12 @@ import {
 import {
   classifyImageScanError,
   classifyScannerError,
+  computeCornerTransforms,
   computeQrBox,
   computeZoomPresets,
+  extractDecodedReticleBox,
   isIOSDevice,
+  mapVideoBoxToStage,
   pickInitialZoomIndex
 } from "../public/js/scanner.js";
 import {
@@ -248,11 +251,18 @@ test("scanner modal matches Add Product modal shell and caching prevents stale C
   assert.doesNotMatch(css, /#scanner-modal\s*\{[^}]*padding:\s*0/);
   assert.match(css, /#scanner-reader\s+#qr-shaded-region\s*\{\s*display:\s*none\s*!important;\s*\}/);
 
-  // Required scanner DOM hooks remain intact
+  // Required scanner DOM hooks remain intact (4 separate L-corners, no swaying laser)
+  assert.doesNotMatch(html, /scanner-laser/);
+  assert.doesNotMatch(css, /scannerLaserSweep|\.scanner-laser/);
+  assert.doesNotMatch(css, /box-shadow:\s*0 0 0 9999px/);
+  for (const cornerClass of ["corner-tl", "corner-tr", "corner-bl", "corner-br"]) {
+    assert.ok(html.includes(cornerClass), `Missing reticle corner class ${cornerClass}`);
+  }
   for (const id of [
     "scanner-back-btn",
     "close-scanner-btn",
     "scanner-stage",
+    "scanner-overlay",
     "scanner-reader",
     "scanner-file-reader",
     "scanner-torch-btn",
@@ -293,5 +303,81 @@ test("scanner modal matches Add Product modal shell and caching prevents stale C
   }
   const modalsSrc = fs.readFileSync(path.join(rootDir, "public/js/modals.js"), "utf8");
   assert.ok(modalsSrc.includes(`./scanner.js?v=${v}`), `modals.js must import ./scanner.js?v=${v}`);
+});
+
+test("auto-snapping reticle maps QR codes and 1D barcodes to 4-corner transforms", () => {
+  // 16:9 video (1280x720) rendered with object-fit: cover in 314x196 stage
+  const qrBox = mapVideoBoxToStage(
+    {
+      cornerPoints: [
+        { x: 520, y: 240 },
+        { x: 760, y: 240 },
+        { x: 760, y: 480 },
+        { x: 520, y: 480 }
+      ]
+    },
+    1280,
+    720,
+    314,
+    196
+  );
+  assert.ok(qrBox);
+  assert.ok(Math.abs((qrBox.left + qrBox.right) / 2 - 157) < 2);
+  assert.ok(Math.abs((qrBox.top + qrBox.bottom) / 2 - 98) < 2);
+  assert.ok(Math.abs(qrBox.width - qrBox.height) < 2);
+
+  // Thin 1D barcode scanline expands vertically so corners never collapse
+  const barcodeBox = mapVideoBoxToStage(
+    { boundingBox: { x: 340, y: 355, width: 600, height: 10 } },
+    1280,
+    720,
+    314,
+    196
+  );
+  assert.ok(barcodeBox);
+  assert.ok(barcodeBox.width > barcodeBox.height);
+  assert.ok(barcodeBox.height >= 44);
+  assert.ok(barcodeBox.left >= 8 && barcodeBox.right <= 306);
+
+  // Out-of-frame detection returns null
+  assert.equal(
+    mapVideoBoxToStage({ boundingBox: { x: 1400, y: 100, width: 100, height: 100 } }, 1280, 720, 314, 196),
+    null
+  );
+
+  // Fallback extraction handles ZXing resultPoints and format-aware shapes
+  const zxing1d = extractDecodedReticleBox(
+    { result: { resultPoints: [{ x: 30, y: 55 }, { x: 220, y: 55 }] } },
+    314,
+    196
+  );
+  assert.ok(zxing1d && zxing1d.width > zxing1d.height && zxing1d.height >= 44);
+
+  const fallbackQr = extractDecodedReticleBox(
+    { result: { format: { formatName: "QR_CODE" } } },
+    314,
+    196
+  );
+  assert.ok(fallbackQr && Math.abs(fallbackQr.width - fallbackQr.height) < 2);
+
+  const fallback1d = extractDecodedReticleBox(
+    { result: { format: { formatName: "EAN_13" } } },
+    314,
+    196
+  );
+  assert.ok(fallback1d && fallback1d.width > fallback1d.height);
+
+  // Corner translate3d offsets align all 4 edge-anchored markers precisely
+  const transforms = computeCornerTransforms({ left: 80, top: 40, right: 234, bottom: 156 }, 314, 196);
+  assert.deepEqual(transforms, {
+    tlX: 80,
+    tlY: 40,
+    trX: -80,
+    trY: 40,
+    blX: 80,
+    blY: -40,
+    brX: -80,
+    brY: -40
+  });
 });
 

@@ -1,9 +1,26 @@
 const HTML5_QRCODE_CDN = "https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js";
+const NATIVE_BARCODE_FORMATS = [
+  "qr_code",
+  "ean_13",
+  "ean_8",
+  "upc_a",
+  "upc_e",
+  "code_128",
+  "code_39",
+  "code_93",
+  "itf",
+  "codabar"
+];
+const TRACK_INTERVAL_MS = 65;
+const TRACK_LOST_MS = 280;
+const LOCK_HOLD_MS = 240;
 
 let html5QrInstance = null;
 let loadScriptPromise = null;
 let scannerSessionId = 0;
 let tuningTimer = null;
+let lockTimer = null;
+let trackRafId = null;
 let activeReaderId = null;
 let torchState = false;
 let torchSupportedState = false;
@@ -32,6 +49,178 @@ export function computeQrBox(viewfinderWidth, viewfinderHeight) {
   const width = Math.min(maxW, Math.max(200, Math.floor(safeW * 0.9)));
   const height = Math.min(maxH, Math.max(110, Math.floor(Math.min(safeH * 0.62, width * 0.62))));
   return { width, height };
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function normalizeStageBox(left, top, right, bottom, stageWidth, stageHeight, pad = 8) {
+  const safeW = Math.max(100, Number(stageWidth) || 0);
+  const safeH = Math.max(80, Number(stageHeight) || 0);
+  const edgePad = 8;
+  const maxBoxW = Math.max(40, safeW - edgePad * 2);
+  const maxBoxH = Math.max(36, safeH - edgePad * 2);
+  const minW = Math.min(56, maxBoxW);
+  const minH = Math.min(44, maxBoxH);
+
+  let l = left - pad;
+  let t = top - pad;
+  let r = right + pad;
+  let b = bottom + pad;
+
+  const cx = (l + r) / 2;
+  const cy = (t + b) / 2;
+  const w = clamp(r - l, minW, maxBoxW);
+  const h = clamp(b - t, minH, maxBoxH);
+
+  l = clamp(cx - w / 2, edgePad, safeW - edgePad - w);
+  t = clamp(cy - h / 2, edgePad, safeH - edgePad - h);
+  r = l + w;
+  b = t + h;
+
+  return { left: l, top: t, right: r, bottom: b, width: w, height: h };
+}
+
+export function mapVideoBoxToStage(detection, videoWidth, videoHeight, stageWidth, stageHeight) {
+  if (
+    !detection ||
+    !Number.isFinite(videoWidth) ||
+    !Number.isFinite(videoHeight) ||
+    !Number.isFinite(stageWidth) ||
+    !Number.isFinite(stageHeight) ||
+    videoWidth <= 0 ||
+    videoHeight <= 0 ||
+    stageWidth <= 0 ||
+    stageHeight <= 0
+  ) {
+    return null;
+  }
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  const pts = Array.isArray(detection.cornerPoints) ? detection.cornerPoints : [];
+  let validPoints = 0;
+  for (const pt of pts) {
+    if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y > maxY) maxY = pt.y;
+      validPoints += 1;
+    }
+  }
+
+  if (validPoints < 2 && detection.boundingBox) {
+    const bb = detection.boundingBox;
+    if (
+      Number.isFinite(bb.x) &&
+      Number.isFinite(bb.y) &&
+      Number.isFinite(bb.width) &&
+      Number.isFinite(bb.height)
+    ) {
+      minX = bb.x;
+      minY = bb.y;
+      maxX = bb.x + bb.width;
+      maxY = bb.y + bb.height;
+    }
+  }
+
+  if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) {
+    return null;
+  }
+
+  // Account for object-fit: cover scaling and symmetric crop offsets.
+  const scale = Math.max(stageWidth / videoWidth, stageHeight / videoHeight);
+  const offsetX = (stageWidth - videoWidth * scale) / 2;
+  const offsetY = (stageHeight - videoHeight * scale) / 2;
+
+  const left = minX * scale + offsetX;
+  const top = minY * scale + offsetY;
+  const right = maxX * scale + offsetX;
+  const bottom = maxY * scale + offsetY;
+
+  if (right < 0 || bottom < 0 || left > stageWidth || top > stageHeight) {
+    return null;
+  }
+
+  return normalizeStageBox(left, top, right, bottom, stageWidth, stageHeight, 8);
+}
+
+export function extractDecodedReticleBox(decodedResult, stageWidth, stageHeight, lastTrackedBox = null) {
+  if (lastTrackedBox && Number.isFinite(lastTrackedBox.left) && Number.isFinite(lastTrackedBox.right)) {
+    return lastTrackedBox;
+  }
+  if (!Number.isFinite(stageWidth) || !Number.isFinite(stageHeight) || stageWidth <= 0 || stageHeight <= 0) {
+    return null;
+  }
+
+  const rawPoints = decodedResult?.result?.resultPoints;
+  if (Array.isArray(rawPoints) && rawPoints.length >= 2) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    let count = 0;
+    for (const pt of rawPoints) {
+      const px = Number(pt?.x);
+      const py = Number(pt?.y);
+      if (Number.isFinite(px) && Number.isFinite(py)) {
+        if (px < minX) minX = px;
+        if (py < minY) minY = py;
+        if (px > maxX) maxX = px;
+        if (py > maxY) maxY = py;
+        count += 1;
+      }
+    }
+    if (count >= 2 && maxX > minX) {
+      const qrBox = computeQrBox(stageWidth, stageHeight);
+      const cropLeft = (stageWidth - qrBox.width) / 2;
+      const cropTop = (stageHeight - qrBox.height) / 2;
+      return normalizeStageBox(
+        cropLeft + minX,
+        cropTop + minY,
+        cropLeft + maxX,
+        cropTop + maxY,
+        stageWidth,
+        stageHeight,
+        10
+      );
+    }
+  }
+
+  const formatName = String(decodedResult?.result?.format?.formatName || "").toUpperCase();
+  const isQr = formatName.includes("QR");
+  const targetW = isQr ? Math.min(stageWidth, stageHeight) * 0.56 : stageWidth * 0.66;
+  const targetH = isQr ? targetW : Math.max(52, stageHeight * 0.36);
+  const left = (stageWidth - targetW) / 2;
+  const top = (stageHeight - targetH) / 2;
+  return normalizeStageBox(left, top, left + targetW, top + targetH, stageWidth, stageHeight, 0);
+}
+
+export function computeCornerTransforms(box, stageWidth, stageHeight) {
+  if (
+    !box ||
+    !Number.isFinite(stageWidth) ||
+    !Number.isFinite(stageHeight) ||
+    stageWidth <= 0 ||
+    stageHeight <= 0
+  ) {
+    return null;
+  }
+  return {
+    tlX: Math.round(box.left),
+    tlY: Math.round(box.top),
+    trX: -Math.round(stageWidth - box.right),
+    trY: Math.round(box.top),
+    blX: Math.round(box.left),
+    blY: -Math.round(stageHeight - box.bottom),
+    brX: -Math.round(stageWidth - box.right),
+    brY: -Math.round(stageHeight - box.bottom)
+  };
 }
 
 export function computeZoomPresets(zoomCap) {
@@ -417,10 +606,38 @@ async function safeStopInstance(inst) {
   }
 }
 
+function stopLiveTracker() {
+  if (trackRafId !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(trackRafId);
+  }
+  trackRafId = null;
+}
+
+async function createNativeBarcodeDetector() {
+  if (typeof window === "undefined" || typeof window.BarcodeDetector !== "function") {
+    return null;
+  }
+  try {
+    let formats = NATIVE_BARCODE_FORMATS;
+    if (typeof window.BarcodeDetector.getSupportedFormats === "function") {
+      const supported = await window.BarcodeDetector.getSupportedFormats();
+      if (Array.isArray(supported) && supported.length > 0) {
+        formats = NATIVE_BARCODE_FORMATS.filter((fmt) => supported.includes(fmt));
+      }
+    }
+    return formats.length > 0
+      ? new window.BarcodeDetector({ formats })
+      : new window.BarcodeDetector();
+  } catch {
+    return null;
+  }
+}
+
 export async function startScanner({
   readerId,
   onDetected,
   onStarted,
+  onTrack,
   onError,
   onCapabilities,
   onPermissionStatus
@@ -488,12 +705,40 @@ export async function startScanner({
     html5QrInstance = inst;
 
     let detected = false;
-    const handleSuccess = (decodedText) => {
+    let lastTrackedBox = null;
+    let lastTrackedAt = 0;
+
+    const getStageDimensions = () => {
+      const readerEl = typeof document !== "undefined" ? document.getElementById(readerId) : null;
+      const stageEl = readerEl?.closest?.(".scanner-stage") || readerEl;
+      const rect = stageEl?.getBoundingClientRect?.();
+      return {
+        stageWidth: rect?.width || 0,
+        stageHeight: rect?.height || 0
+      };
+    };
+
+    const handleSuccess = (decodedText, decodedResult, trackedBoxOverride = null) => {
       if (detected || mySession !== scannerSessionId) return;
       const code = (decodedText || "").trim();
       if (!code) return;
       detected = true;
-      stopScanner().finally(() => onDetected(code));
+      stopLiveTracker();
+
+      const { stageWidth, stageHeight } = getStageDimensions();
+      const freshTracked =
+        trackedBoxOverride || (lastTrackedBox && Date.now() - lastTrackedAt <= TRACK_LOST_MS ? lastTrackedBox : null);
+      const lockBox = extractDecodedReticleBox(decodedResult, stageWidth, stageHeight, freshTracked);
+
+      if (onTrack && lockBox && stageWidth > 0 && stageHeight > 0) {
+        onTrack({ box: lockBox, locked: true, stageWidth, stageHeight });
+      }
+
+      lockTimer = setTimeout(() => {
+        lockTimer = null;
+        if (mySession !== scannerSessionId) return;
+        stopScanner().finally(() => onDetected(code));
+      }, LOCK_HOLD_MS);
     };
 
     const baseScanConfig = {
@@ -534,6 +779,90 @@ export async function startScanner({
 
     if (onStarted) {
       onStarted();
+    }
+
+    // Start live corner tracking for QR codes and 1D barcodes when BarcodeDetector is available.
+    if (onTrack && typeof requestAnimationFrame === "function") {
+      createNativeBarcodeDetector().then((detector) => {
+        if (!detector || detected || mySession !== scannerSessionId) return;
+        let busy = false;
+        let lastPoll = 0;
+        let lastSeenValue = "";
+        let lastSeenCount = 0;
+
+        const tick = (now) => {
+          if (detected || mySession !== scannerSessionId) {
+            trackRafId = null;
+            return;
+          }
+          trackRafId = requestAnimationFrame(tick);
+          if (busy || now - lastPoll < TRACK_INTERVAL_MS) return;
+          lastPoll = now;
+
+          const video = document.querySelector(`#${readerId} video`);
+          if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+          const { stageWidth, stageHeight } = getStageDimensions();
+          if (stageWidth <= 0 || stageHeight <= 0) return;
+
+          busy = true;
+          detector
+            .detect(video)
+            .then((items) => {
+              if (detected || mySession !== scannerSessionId) return;
+              const mapped = (Array.isArray(items) ? items : [])
+                .map((item) => ({
+                  item,
+                  box: mapVideoBoxToStage(item, video.videoWidth, video.videoHeight, stageWidth, stageHeight)
+                }))
+                .filter((entry) => entry.box);
+
+              if (mapped.length === 0) {
+                lastSeenValue = "";
+                lastSeenCount = 0;
+                if (lastTrackedBox && Date.now() - lastTrackedAt > TRACK_LOST_MS) {
+                  lastTrackedBox = null;
+                  onTrack(null);
+                }
+                return;
+              }
+
+              // Prefer the barcode/QR closest to the viewfinder center.
+              const cx = stageWidth / 2;
+              const cy = stageHeight / 2;
+              mapped.sort((a, b) => {
+                const da = Math.hypot((a.box.left + a.box.right) / 2 - cx, (a.box.top + a.box.bottom) / 2 - cy);
+                const db = Math.hypot((b.box.left + b.box.right) / 2 - cx, (b.box.top + b.box.bottom) / 2 - cy);
+                return da - db;
+              });
+
+              const best = mapped[0];
+              lastTrackedBox = best.box;
+              lastTrackedAt = Date.now();
+              onTrack({ box: best.box, locked: false, stageWidth, stageHeight });
+
+              const rawValue = String(best.item.rawValue || "").trim();
+              if (rawValue) {
+                const isQr = String(best.item.format || "").toLowerCase() === "qr_code";
+                if (rawValue === lastSeenValue) {
+                  lastSeenCount += 1;
+                } else {
+                  lastSeenValue = rawValue;
+                  lastSeenCount = 1;
+                }
+                // QR codes have built-in error correction; require 2 consecutive matching reads for 1D barcodes.
+                if (isQr || lastSeenCount >= 2) {
+                  handleSuccess(rawValue, null, best.box);
+                }
+              }
+            })
+            .catch(() => {})
+            .finally(() => {
+              busy = false;
+            });
+        };
+
+        trackRafId = requestAnimationFrame(tick);
+      });
     }
 
     let initialTuningDone = false;
@@ -592,6 +921,11 @@ export async function startScanner({
 export async function stopScanner({ preserveSession = false } = {}) {
   if (!preserveSession) {
     scannerSessionId += 1;
+  }
+  stopLiveTracker();
+  if (lockTimer) {
+    clearTimeout(lockTimer);
+    lockTimer = null;
   }
   if (tuningTimer) {
     clearTimeout(tuningTimer);
