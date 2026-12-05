@@ -15,6 +15,13 @@ import {
   state
 } from "../public/js/state.js";
 import {
+  classifyScannerError,
+  computeQrBox,
+  computeZoomPresets,
+  isIOSDevice,
+  pickInitialZoomIndex
+} from "../public/js/scanner.js";
+import {
   escapeHtml,
   formatMoney,
   getFriendlyError,
@@ -164,3 +171,43 @@ test("computeLowStockItems flags items at or below threshold sorted lowest first
     ["c", "b"]
   );
 });
+
+test("scanner helpers detect iOS, size wide 1D qrbox, compute zoom presets, and classify errors", () => {
+  assert.equal(isIOSDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X)", "iPhone", 5), true);
+  assert.equal(isIOSDevice("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "MacIntel", 5), true);
+  assert.equal(isIOSDevice("Mozilla/5.0 (Linux; Android 15; Pixel 8)", "Linux armv8l", 5), false);
+
+  const box = computeQrBox(340, 260);
+  assert.ok(box.width >= 290 && box.width <= 328);
+  assert.ok(box.height >= 120 && box.height <= 248);
+  assert.ok(box.width > box.height);
+
+  const tinyBox = computeQrBox(120, 120);
+  assert.ok(tinyBox.width >= 50 && tinyBox.width <= 108);
+  assert.ok(tinyBox.height >= 50 && tinyBox.height <= 108);
+
+  const presets = computeZoomPresets({ min: 1, max: 5, step: 0.1 });
+  assert.deepEqual(presets, [1, 1.5, 2, 2.5]);
+  assert.equal(pickInitialZoomIndex(presets, true), 2);
+  assert.equal(pickInitialZoomIndex(presets, false), 0);
+  assert.deepEqual(computeZoomPresets({ min: 1, max: 1 }), []);
+
+  const iosPermErr = classifyScannerError({ name: "NotAllowedError" }, true);
+  assert.equal(iosPermErr.code, "permission-denied");
+  assert.equal(iosPermErr.canRetry, true);
+  assert.match(iosPermErr.message, /Website Settings/);
+
+  const androidPermErr = classifyScannerError({ name: "NotAllowedError" }, false);
+  assert.equal(androidPermErr.code, "permission-denied");
+  assert.equal(androidPermErr.canRetry, true);
+  assert.match(androidPermErr.message, /Permissions/);
+
+  const busyErr = classifyScannerError({ name: "NotReadableError" }, true);
+  assert.equal(busyErr.code, "camera-busy");
+  assert.equal(busyErr.canRetry, true);
+
+  const noCamErr = classifyScannerError({ name: "NotFoundError" }, true);
+  assert.equal(noCamErr.code, "not-found");
+  assert.equal(noCamErr.canRetry, false);
+});
+

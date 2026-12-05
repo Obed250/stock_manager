@@ -550,22 +550,40 @@
 
   <!-- Camera Barcode / QR Scanner Modal -->
   <div id="scanner-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scanner-title">
-    <div class="modal-card">
+    <div class="modal-card scanner-modal-card">
       <div class="panel-head">
         <h3 id="scanner-title">Scan Barcode or QR Code</h3>
         <button type="button" id="close-scanner-btn" class="btn btn-ghost btn-sm" data-close-modal="scanner-modal">Close</button>
       </div>
-      <p class="muted">Point your camera at a QR code or barcode, or type the code manually below.</p>
+      <p class="muted">Point your camera at a QR code or barcode (hold 15–20 cm back for 1D barcodes), or type the code below.</p>
       <div class="scanner-stage">
         <div id="scanner-reader"></div>
+        <div id="scanner-controls" class="scanner-controls hidden">
+          <button type="button" id="scanner-torch-btn" class="scanner-pill-btn hidden" aria-pressed="false" title="Toggle flashlight">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+            <span id="scanner-torch-label">Flash</span>
+          </button>
+          <button type="button" id="scanner-zoom-btn" class="scanner-pill-btn hidden" title="Change camera zoom">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              <line x1="11" y1="8" x2="11" y2="14"></line>
+              <line x1="8" y1="11" x2="14" y2="11"></line>
+            </svg>
+            <span id="scanner-zoom-label">1x</span>
+          </button>
+        </div>
       </div>
-      <p id="scanner-error" class="form-error hidden" role="alert"></p>
+      <div id="scanner-error-wrap" class="scanner-error-wrap hidden">
+        <p id="scanner-error" class="form-error" role="alert"></p>
+        <button type="button" id="scanner-retry-btn" class="btn btn-outline btn-sm hidden">Retry Camera</button>
+      </div>
       <form id="scanner-manual-form" class="input-with-btn">
-        <input type="text" id="scanner-manual-input" maxlength="60" placeholder="Type code manually..." />
-        <button type="button" id="scanner-photo-btn" class="btn btn-outline btn-sm" title="Scan barcode from photo">Photo</button>
-        <button type="submit" class="btn btn-primary btn-sm">Use</button>
+        <input type="text" id="scanner-manual-input" maxlength="60" placeholder="Type code manually if camera fails..." />
+        <button type="submit" class="btn btn-primary btn-sm">Use Code</button>
       </form>
-      <input type="file" id="scanner-photo-input" class="hidden" accept="image/*" capture="environment" aria-label="Scan barcode from photo" />
     </div>
   </div>
 
