@@ -1,14 +1,25 @@
-const CACHE_NAME = "stock-manager-v4";
+const CACHE_NAME = "stock-manager-v6";
 const APP_SHELL = [
   "/",
-  "/index.html",
-  "/css/styles.css",
+  "/css/styles.css?v=6",
   "/manifest.webmanifest"
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.all(
+          APP_SHELL.map((url) =>
+            fetch(url, { cache: "no-cache" }).then((response) => {
+              if (response.ok) return cache.put(url, response);
+              return undefined;
+            })
+          )
+        )
+      )
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -27,8 +38,13 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  const networkRequest =
+    request.mode === "navigate"
+      ? request
+      : new Request(request.url, { cache: "no-cache", credentials: request.credentials });
+
   event.respondWith(
-    fetch(request)
+    fetch(networkRequest)
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();

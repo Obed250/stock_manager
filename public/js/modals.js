@@ -5,7 +5,7 @@ import {
   startScanner,
   stopScanner,
   toggleTorch
-} from "./scanner.js";
+} from "./scanner.js?v=6";
 import { $, notifyError } from "./utils.js";
 
 const ALL_MODAL_IDS = [

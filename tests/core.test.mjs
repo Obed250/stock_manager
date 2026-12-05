@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   computeLowStockItems,
   getTxMetricValue,
@@ -220,5 +223,75 @@ test("scanner helpers detect iOS, size wide 1D qrbox, compute zoom presets, and 
   const libErr = classifyImageScanError(new Error("Could not load html5-qrcode library."));
   assert.equal(libErr.code, "library-load-failed");
   assert.equal(libErr.canRetry, true);
+});
+
+test("scanner modal matches Add Product modal shell and caching prevents stale CSS/JS regressions", () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const html = fs.readFileSync(path.join(rootDir, "public/index.html"), "utf8");
+  const css = fs.readFileSync(path.join(rootDir, "public/css/styles.css"), "utf8");
+  const sw = fs.readFileSync(path.join(rootDir, "public/sw.js"), "utf8");
+  const firebaseConfig = JSON.parse(fs.readFileSync(path.join(rootDir, "firebase.json"), "utf8"));
+
+  // Balanced CSS braces (prevents silent rule truncation)
+  let depth = 0;
+  for (const ch of css) {
+    if (ch === "{") depth++;
+    if (ch === "}") depth--;
+    assert.ok(depth >= 0, "Unexpected closing brace in styles.css");
+  }
+  assert.equal(depth, 0, "Unclosed brace in styles.css");
+
+  // Scanner modal uses standard .modal-card sizing/glass background (no mobile full-screen override)
+  assert.match(html, /<div id="scanner-modal" class="modal-backdrop scanner-backdrop hidden"/);
+  assert.match(html, /<div class="modal-card scanner-modal-card">/);
+  assert.doesNotMatch(css, /\.scanner-modal-card\s*\{[^}]*max-width:\s*472px/);
+  assert.doesNotMatch(css, /#scanner-modal\s*\{[^}]*padding:\s*0/);
+  assert.match(css, /#scanner-reader\s+#qr-shaded-region\s*\{\s*display:\s*none\s*!important;\s*\}/);
+
+  // Required scanner DOM hooks remain intact
+  for (const id of [
+    "scanner-back-btn",
+    "close-scanner-btn",
+    "scanner-stage",
+    "scanner-reader",
+    "scanner-file-reader",
+    "scanner-torch-btn",
+    "scanner-zoom-btn",
+    "scanner-gallery-btn",
+    "scanner-gallery-input",
+    "scanner-error-wrap",
+    "scanner-retry-btn",
+    "scanner-error-gallery-btn",
+    "scanner-manual-form",
+    "scanner-manual-input"
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `Missing scanner element id="${id}"`);
+  }
+
+  // Firebase Hosting revalidates HTML, SW, CSS, and JS so deploys never mix new HTML with old CSS
+  const headerMap = new Map(
+    (firebaseConfig.hosting?.headers || []).map((entry) => [
+      entry.source,
+      entry.headers.find((h) => h.key.toLowerCase() === "cache-control")?.value
+    ])
+  );
+  assert.equal(headerMap.get("/"), "no-cache");
+  assert.equal(headerMap.get("/@(index.html|sw.js|manifest.webmanifest)"), "no-cache");
+  assert.equal(headerMap.get("/@(css|js)/**"), "no-cache");
+
+  // Service worker cache version matches index.html and versioned JS module imports
+  const swVersionMatch = sw.match(/CACHE_NAME\s*=\s*"stock-manager-v(\d+)"/);
+  assert.ok(swVersionMatch, "Missing versioned CACHE_NAME in sw.js");
+  const v = swVersionMatch[1];
+  assert.ok(html.includes(`css/styles.css?v=${v}`), "index.html stylesheet version must match sw.js");
+  assert.ok(html.includes(`js/app.js?v=${v}`), "index.html app.js version must match sw.js");
+  assert.ok(sw.includes(`/css/styles.css?v=${v}`), "sw.js APP_SHELL stylesheet version must match CACHE_NAME");
+
+  for (const relPath of ["public/js/app.js", "public/js/products.js", "public/js/transactions.js"]) {
+    const src = fs.readFileSync(path.join(rootDir, relPath), "utf8");
+    assert.ok(src.includes(`./modals.js?v=${v}`), `${relPath} must import ./modals.js?v=${v}`);
+  }
+  const modalsSrc = fs.readFileSync(path.join(rootDir, "public/js/modals.js"), "utf8");
+  assert.ok(modalsSrc.includes(`./scanner.js?v=${v}`), `modals.js must import ./scanner.js?v=${v}`);
 });
 

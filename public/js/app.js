@@ -2,14 +2,14 @@ import { logOut, signInEmail, signInGoogle, subscribeAuth } from "./auth.js";
 import { initCustomSelects } from "./custom-select.js";
 import { initDashboard, renderDashboard } from "./dashboard.js";
 import { subscribeProducts, subscribeTransactions } from "./db.js";
-import { closeAllModals, hasUnsavedChanges, initModals } from "./modals.js";
+import { closeAllModals, hasUnsavedChanges, initModals } from "./modals.js?v=6";
 import {
   initProducts,
   renderProductDetail,
   renderProducts,
   requestDeleteProduct,
   startEditProduct
-} from "./products.js";
+} from "./products.js?v=6";
 import {
   hydrateFromCache,
   onStateChange,
@@ -26,7 +26,7 @@ import {
   openActionModal,
   renderTransactions,
   syncTransactionProductSelects
-} from "./transactions.js";
+} from "./transactions.js?v=6";
 import { $, getFriendlyError, notifyError, setSubmitting, showToast } from "./utils.js";
 
 const SESSION_KEY = "stock_manager_session_start";
@@ -274,7 +274,7 @@ subscribeAuth((user) => {
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
   });
 }
 

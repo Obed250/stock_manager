@@ -4,7 +4,7 @@ import {
   updateProduct,
   updateProductImages
 } from "./db.js";
-import { closeModal, openDeleteConfirm, openImageModal, openModal, openScannerModal } from "./modals.js";
+import { closeModal, openDeleteConfirm, openImageModal, openModal, openScannerModal } from "./modals.js?v=6";
 import { paginateItems, renderPagination } from "./pagination.js";
 import { state } from "./state.js";
 import { deleteProductImages, uploadProductImages } from "./storage.js";
