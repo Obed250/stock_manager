@@ -1,5 +1,5 @@
 import { recordExpense, recordSale, recordStockIn } from "./db.js";
-import { closeModal, openModal, openScannerModal } from "./modals.js?v=7";
+import { closeModal, openModal, openScannerModal } from "./modals.js?v=9";
 import { paginateItems, renderPagination } from "./pagination.js";
 import { state } from "./state.js";
 import {

@@ -1,4 +1,6 @@
 const HTML5_QRCODE_CDN = "https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js";
+const ZBAR_POLYFILL_CDN =
+  "https://cdn.jsdelivr.net/npm/@undecaf/barcode-detector-polyfill@0.9.24/+esm";
 const NATIVE_BARCODE_FORMATS = [
   "qr_code",
   "ean_13",
@@ -12,11 +14,20 @@ const NATIVE_BARCODE_FORMATS = [
   "codabar"
 ];
 const TRACK_INTERVAL_MS = 65;
+const POLYFILL_TRACK_INTERVAL_MS = 110;
+const POLYFILL_MAX_FRAME_DIM = 960;
 const TRACK_LOST_MS = 280;
 const LOCK_HOLD_MS = 240;
 
+const FRONT_CAMERA_RE = /\b(front|user|selfie)\b|facing\s+front/i;
+const REAR_CAMERA_RE = /\b(back|rear|environment)\b|facing\s+back/i;
+const AUX_LENS_RE =
+  /ultra[\s-]?wide|0\.5x|macro|telephoto|\btele\b|\bdepth\b|\btof\b|mono|infrared|\bir\b|wide[\s-]?angle/i;
+const MAIN_CAMERA_RE = /\b(main|primary)\b|camera2?\s*0\b/i;
+
 let html5QrInstance = null;
 let loadScriptPromise = null;
+let polyfillDetectorPromise = null;
 let scannerSessionId = 0;
 let tuningTimer = null;
 let lockTimer = null;
@@ -45,9 +56,9 @@ export function computeQrBox(viewfinderWidth, viewfinderHeight) {
   const safeH = Math.max(100, Math.floor(viewfinderHeight || 220));
   const maxW = Math.max(50, safeW - 12);
   const maxH = Math.max(50, safeH - 12);
-  // Wide rectangle keeps 1D barcode quiet zones inside the crop and maximizes canvas pixels.
-  const width = Math.min(maxW, Math.max(200, Math.floor(safeW * 0.9)));
-  const height = Math.min(maxH, Math.max(110, Math.floor(Math.min(safeH * 0.62, width * 0.62))));
+  // Keep horizontal width generous for 1D barcodes while giving square QR codes enough vertical height in compact viewfinders.
+  const width = Math.min(maxW, Math.max(200, Math.floor(safeW * 0.92)));
+  const height = Math.min(maxH, Math.max(120, Math.floor(Math.min(safeH * 0.86, width * 0.78))));
   return { width, height };
 }
 
@@ -255,6 +266,41 @@ export function pickInitialZoomIndex(presets, ios) {
   return idx15 > 0 ? idx15 : 0;
 }
 
+export function selectPreferredAndroidCamera(cameras) {
+  if (!Array.isArray(cameras) || cameras.length === 0) return null;
+  const valid = cameras.filter((cam) => cam && typeof cam.id === "string" && cam.id.trim().length > 0);
+  if (valid.length === 0) return null;
+
+  const hasLabels = valid.some((cam) => typeof cam.label === "string" && cam.label.trim().length > 0);
+  if (!hasLabels) return null;
+
+  const nonFront = valid.filter((cam) => !FRONT_CAMERA_RE.test(cam.label || ""));
+  if (nonFront.length === 0) return null;
+
+  const explicitRear = nonFront.filter((cam) => REAR_CAMERA_RE.test(cam.label || ""));
+  const rearPool = explicitRear.length > 0 ? explicitRear : nonFront;
+
+  const primaryPool = rearPool.filter((cam) => !AUX_LENS_RE.test(cam.label || ""));
+  const candidates = primaryPool.length > 0 ? primaryPool : rearPool;
+
+  const explicitMain = candidates.find((cam) => MAIN_CAMERA_RE.test(cam.label || ""));
+  if (explicitMain) return explicitMain;
+
+  const indexed = candidates
+    .map((cam) => {
+      const m = String(cam.label || "").match(/camera2?\s*(\d+)/i);
+      return { cam, idx: m ? Number(m[1]) : Infinity };
+    })
+    .filter((entry) => Number.isFinite(entry.idx));
+
+  if (indexed.length > 0) {
+    indexed.sort((a, b) => a.idx - b.idx);
+    return indexed[0].cam;
+  }
+
+  return candidates[0];
+}
+
 export function classifyScannerError(err, ios = isIOSDevice()) {
   const name = err?.name || "";
   const rawMessage = typeof err === "string" ? err : err?.message || "";
@@ -337,6 +383,10 @@ export function classifyImageScanError(err) {
 
 export function preloadScanner() {
   if (typeof document === "undefined") return Promise.resolve(null);
+  // Warm up zbar-wasm polyfill on browsers without native BarcodeDetector (e.g. iOS Safari).
+  if (typeof window !== "undefined" && typeof window.BarcodeDetector !== "function") {
+    createBarcodeDetectorInstance().catch(() => {});
+  }
   if (window.Html5Qrcode) return Promise.resolve(window.Html5Qrcode);
   if (!loadScriptPromise) {
     loadScriptPromise = new Promise((resolve, reject) => {
@@ -613,24 +663,53 @@ function stopLiveTracker() {
   trackRafId = null;
 }
 
-async function createNativeBarcodeDetector() {
-  if (typeof window === "undefined" || typeof window.BarcodeDetector !== "function") {
-    return null;
-  }
-  try {
-    let formats = NATIVE_BARCODE_FORMATS;
-    if (typeof window.BarcodeDetector.getSupportedFormats === "function") {
-      const supported = await window.BarcodeDetector.getSupportedFormats();
-      if (Array.isArray(supported) && supported.length > 0) {
-        formats = NATIVE_BARCODE_FORMATS.filter((fmt) => supported.includes(fmt));
+async function createBarcodeDetectorInstance() {
+  if (typeof window !== "undefined" && typeof window.BarcodeDetector === "function") {
+    try {
+      let formats = NATIVE_BARCODE_FORMATS;
+      if (typeof window.BarcodeDetector.getSupportedFormats === "function") {
+        const supported = await window.BarcodeDetector.getSupportedFormats();
+        if (Array.isArray(supported) && supported.length > 0) {
+          formats = NATIVE_BARCODE_FORMATS.filter((fmt) => supported.includes(fmt));
+        }
       }
+      const detector =
+        formats.length > 0
+          ? new window.BarcodeDetector({ formats })
+          : new window.BarcodeDetector();
+      return { detector, isNative: true };
+    } catch {
+      // Fall through to zbar-wasm polyfill
     }
-    return formats.length > 0
-      ? new window.BarcodeDetector({ formats })
-      : new window.BarcodeDetector();
-  } catch {
-    return null;
   }
+
+  if (typeof window === "undefined") return null;
+  if (!polyfillDetectorPromise) {
+    polyfillDetectorPromise = (async () => {
+      const mod = await import(ZBAR_POLYFILL_CDN);
+      const PolyfillClass =
+        mod.BarcodeDetectorPolyfill || mod.BarcodeDetector || mod.default;
+      if (typeof PolyfillClass !== "function") return null;
+
+      let formats = NATIVE_BARCODE_FORMATS;
+      if (typeof PolyfillClass.getSupportedFormats === "function") {
+        try {
+          const supported = await PolyfillClass.getSupportedFormats();
+          if (Array.isArray(supported) && supported.length > 0) {
+            const filtered = NATIVE_BARCODE_FORMATS.filter((fmt) => supported.includes(fmt));
+            if (filtered.length > 0) formats = filtered;
+          }
+        } catch {
+          // Use default formats
+        }
+      }
+      return { detector: new PolyfillClass({ formats }), isNative: false };
+    })().catch(() => {
+      polyfillDetectorPromise = null;
+      return null;
+    });
+  }
+  return polyfillDetectorPromise;
 }
 
 export async function startScanner({
@@ -748,17 +827,33 @@ export async function startScanner({
       disableFlip: true
     };
 
-    const highResConfig = {
+    const buildHighResConfig = (deviceId = null) => ({
       ...baseScanConfig,
       videoConstraints: {
-        facingMode: { ideal: "environment" },
+        ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: "environment" } }),
         width: { ideal: 1280 },
         height: { ideal: 720 }
       }
+    });
+
+    let chosenAndroidCam = null;
+    if (!ios && typeof Html5Qrcode.getCameras === "function") {
+      try {
+        const cams = await Html5Qrcode.getCameras();
+        if (mySession !== scannerSessionId) return;
+        chosenAndroidCam = selectPreferredAndroidCamera(cams);
+      } catch {
+        chosenAndroidCam = null;
+      }
+    }
+
+    const startWithTarget = async (deviceId) => {
+      const cameraArg = deviceId || { facingMode: "environment" };
+      await inst.start(cameraArg, buildHighResConfig(deviceId), handleSuccess, () => {});
     };
 
     try {
-      await inst.start({ facingMode: "environment" }, highResConfig, handleSuccess, () => {});
+      await startWithTarget(chosenAndroidCam?.id || null);
     } catch (firstErr) {
       const classified = classifyScannerError(firstErr, ios);
       // Never re-prompt on permission/device errors; only fall back for constraint/start issues.
@@ -769,7 +864,45 @@ export async function startScanner({
       if (mySession !== scannerSessionId) return;
       inst = new Html5Qrcode(readerId, constructorConfig);
       html5QrInstance = inst;
+      chosenAndroidCam = null;
       await inst.start({ facingMode: "environment" }, baseScanConfig, handleSuccess, () => {});
+    }
+
+    if (mySession !== scannerSessionId) {
+      await safeStopInstance(inst);
+      return;
+    }
+
+    // On Android first-permission grants, labels only appear after the first getUserMedia call.
+    // If Chrome opened an ultra-wide/macro/secondary lens, immediately switch to the main rear camera.
+    if (!ios && !chosenAndroidCam && typeof Html5Qrcode.getCameras === "function") {
+      try {
+        const cams = await Html5Qrcode.getCameras();
+        if (mySession !== scannerSessionId) {
+          await safeStopInstance(inst);
+          return;
+        }
+        const preferred = selectPreferredAndroidCamera(cams);
+        const runningTrack = getRunningVideoTrack(readerId);
+        const currentDeviceId = runningTrack?.getSettings?.()?.deviceId || "";
+        if (preferred && currentDeviceId && preferred.id !== currentDeviceId) {
+          await safeStopInstance(inst);
+          if (mySession !== scannerSessionId) return;
+          inst = new Html5Qrcode(readerId, constructorConfig);
+          html5QrInstance = inst;
+          try {
+            await startWithTarget(preferred.id);
+          } catch {
+            await safeStopInstance(inst);
+            if (mySession !== scannerSessionId) return;
+            inst = new Html5Qrcode(readerId, constructorConfig);
+            html5QrInstance = inst;
+            await inst.start({ facingMode: "environment" }, baseScanConfig, handleSuccess, () => {});
+          }
+        }
+      } catch {
+        // Keep current stream if re-enumeration fails
+      }
     }
 
     if (mySession !== scannerSessionId) {
@@ -781,10 +914,15 @@ export async function startScanner({
       onStarted();
     }
 
-    // Start live corner tracking for QR codes and 1D barcodes when BarcodeDetector is available.
-    if (onTrack && typeof requestAnimationFrame === "function") {
-      createNativeBarcodeDetector().then((detector) => {
-        if (!detector || detected || mySession !== scannerSessionId) return;
+    // Start live corner tracking & un-squashed QR/barcode decoding.
+    // Uses native BarcodeDetector on Android and zbar-wasm BarcodeDetectorPolyfill on iOS.
+    if (typeof requestAnimationFrame === "function") {
+      createBarcodeDetectorInstance().then((bundle) => {
+        if (!bundle || !bundle.detector || detected || mySession !== scannerSessionId) return;
+        const { detector, isNative } = bundle;
+        const pollInterval = isNative ? TRACK_INTERVAL_MS : POLYFILL_TRACK_INTERVAL_MS;
+        const frameCanvas = !isNative && typeof document !== "undefined" ? document.createElement("canvas") : null;
+        const frameCtx = frameCanvas ? frameCanvas.getContext("2d", { willReadFrequently: true }) : null;
         let busy = false;
         let lastPoll = 0;
         let lastSeenValue = "";
@@ -796,7 +934,7 @@ export async function startScanner({
             return;
           }
           trackRafId = requestAnimationFrame(tick);
-          if (busy || now - lastPoll < TRACK_INTERVAL_MS) return;
+          if (busy || now - lastPoll < pollInterval) return;
           lastPoll = now;
 
           const video = document.querySelector(`#${readerId} video`);
@@ -804,15 +942,35 @@ export async function startScanner({
           const { stageWidth, stageHeight } = getStageDimensions();
           if (stageWidth <= 0 || stageHeight <= 0) return;
 
+          let detectInput = video;
+          let srcW = video.videoWidth;
+          let srcH = video.videoHeight;
+
+          if (!isNative && frameCanvas && frameCtx) {
+            // Preserve the exact natural aspect ratio of the iOS camera stream so QR codes are never squashed.
+            const maxDim = Math.max(srcW, srcH);
+            const scale = maxDim > POLYFILL_MAX_FRAME_DIM ? POLYFILL_MAX_FRAME_DIM / maxDim : 1;
+            const cw = Math.max(1, Math.round(srcW * scale));
+            const ch = Math.max(1, Math.round(srcH * scale));
+            if (frameCanvas.width !== cw || frameCanvas.height !== ch) {
+              frameCanvas.width = cw;
+              frameCanvas.height = ch;
+            }
+            frameCtx.drawImage(video, 0, 0, cw, ch);
+            detectInput = frameCtx.getImageData(0, 0, cw, ch);
+            srcW = cw;
+            srcH = ch;
+          }
+
           busy = true;
           detector
-            .detect(video)
+            .detect(detectInput)
             .then((items) => {
               if (detected || mySession !== scannerSessionId) return;
               const mapped = (Array.isArray(items) ? items : [])
                 .map((item) => ({
                   item,
-                  box: mapVideoBoxToStage(item, video.videoWidth, video.videoHeight, stageWidth, stageHeight)
+                  box: mapVideoBoxToStage(item, srcW, srcH, stageWidth, stageHeight)
                 }))
                 .filter((entry) => entry.box);
 
@@ -821,7 +979,7 @@ export async function startScanner({
                 lastSeenCount = 0;
                 if (lastTrackedBox && Date.now() - lastTrackedAt > TRACK_LOST_MS) {
                   lastTrackedBox = null;
-                  onTrack(null);
+                  if (onTrack) onTrack(null);
                 }
                 return;
               }
@@ -838,7 +996,9 @@ export async function startScanner({
               const best = mapped[0];
               lastTrackedBox = best.box;
               lastTrackedAt = Date.now();
-              onTrack({ box: best.box, locked: false, stageWidth, stageHeight });
+              if (onTrack) {
+                onTrack({ box: best.box, locked: false, stageWidth, stageHeight });
+              }
 
               const rawValue = String(best.item.rawValue || "").trim();
               if (rawValue) {
@@ -948,6 +1108,43 @@ export async function stopScanner({ preserveSession = false } = {}) {
   await safeStopInstance(inst);
 }
 
+async function detectImageFileWithPolyfill(file) {
+  const bundle = await createBarcodeDetectorInstance();
+  if (!bundle || !bundle.detector || typeof document === "undefined" || typeof URL === "undefined") {
+    return "";
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = url;
+    });
+    const maxDim = 1280;
+    let w = img.naturalWidth || img.width;
+    let h = img.naturalHeight || img.height;
+    if (w > maxDim || h > maxDim) {
+      const scale = maxDim / Math.max(w, h);
+      w = Math.round(w * scale);
+      h = Math.round(h * scale);
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    const input = bundle.isNative ? canvas : ctx.getImageData(0, 0, w, h);
+    const results = await bundle.detector.detect(input);
+    const code = String(results?.[0]?.rawValue || "").trim();
+    return code;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function scanImageFile(file, fileReaderId = "scanner-file-reader") {
   if (!file) {
     throw classifyImageScanError(new Error("No file selected"));
@@ -974,6 +1171,12 @@ export async function scanImageFile(file, fileReaderId = "scanner-file-reader") 
     }
     return code;
   } catch (err) {
+    try {
+      const fallbackCode = await detectImageFileWithPolyfill(file);
+      if (fallbackCode) return fallbackCode;
+    } catch {
+      // Fall through to classified error
+    }
     throw classifyImageScanError(err);
   } finally {
     try {

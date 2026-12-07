@@ -26,7 +26,8 @@ import {
   extractDecodedReticleBox,
   isIOSDevice,
   mapVideoBoxToStage,
-  pickInitialZoomIndex
+  pickInitialZoomIndex,
+  selectPreferredAndroidCamera
 } from "../public/js/scanner.js";
 import {
   escapeHtml,
@@ -189,6 +190,11 @@ test("scanner helpers detect iOS, size wide 1D qrbox, compute zoom presets, and 
   assert.ok(box.height >= 120 && box.height <= 248);
   assert.ok(box.width > box.height);
 
+  // Compact mobile viewfinder (e.g. iOS 16:10 stage) must retain enough vertical height for square QR codes
+  const compactIosBox = computeQrBox(320, 190);
+  assert.ok(compactIosBox.height >= 150 && compactIosBox.height <= 178);
+  assert.ok(compactIosBox.width > compactIosBox.height);
+
   const tinyBox = computeQrBox(120, 120);
   assert.ok(tinyBox.width >= 50 && tinyBox.width <= 108);
   assert.ok(tinyBox.height >= 50 && tinyBox.height <= 108);
@@ -198,6 +204,26 @@ test("scanner helpers detect iOS, size wide 1D qrbox, compute zoom presets, and 
   assert.equal(pickInitialZoomIndex(presets, true), 2);
   assert.equal(pickInitialZoomIndex(presets, false), 0);
   assert.deepEqual(computeZoomPresets({ min: 1, max: 1 }), []);
+
+  // Android multi-camera selection should pick the main 1x rear sensor over ultra-wide/macro
+  const androidCameras = [
+    { id: "cam-front", label: "camera2 1, facing front" },
+    { id: "cam-macro", label: "camera2 3, facing back (macro)" },
+    { id: "cam-ultra", label: "camera2 2, facing back (ultra wide)" },
+    { id: "cam-main", label: "camera2 0, facing back" }
+  ];
+  assert.equal(selectPreferredAndroidCamera(androidCameras)?.id, "cam-main");
+
+  const samsungCameras = [
+    { id: "s-front", label: "Front Camera" },
+    { id: "s-uw", label: "Back Ultra Wide Camera" },
+    { id: "s-macro", label: "Back Macro Camera" },
+    { id: "s-main", label: "Back Camera" }
+  ];
+  assert.equal(selectPreferredAndroidCamera(samsungCameras)?.id, "s-main");
+
+  // Unlabeled cameras (before permission grant) return null so facingMode fallback is used
+  assert.equal(selectPreferredAndroidCamera([{ id: "c1", label: "" }, { id: "c2", label: "" }]), null);
 
   const iosPermErr = classifyScannerError({ name: "NotAllowedError" }, true);
   assert.equal(iosPermErr.code, "permission-denied");
