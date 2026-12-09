@@ -7,12 +7,26 @@ service cloud.firestore {
     // Assumed Data Model
     // ===============================================================
     //
-    // This security rules file assumes the following data structures:
+    // This security rules file assumes the following data structures for a
+    // shared multi-user store where all pre-registered authenticated staff
+    // share the same inventory (`products`), categories (`categories`), and
+    // ledger (`transactions`):
     //
-    // Collection: products
+    // Collection: categories (shared store product categories)
+    // Document ID: {categoryId} (auto-generated or client-assigned ID)
+    // Fields:
+    //   - ownerId: string (required, 1..128 chars, immutable creator UID; must equal request.auth.uid on create)
+    //   - name: string (required, 1..60 chars)
+    //   - nameLower: string (required, 1..60 chars)
+    //   - unit: string (required, in ['pcs', 'kg', 'L'])
+    //   - lowStockThreshold: number (required, >= 0)
+    //   - createdAt: timestamp (required, immutable on update)
+    //   - updatedAt: timestamp (required)
+    //
+    // Collection: products (shared store inventory)
     // Document ID: {productId} (auto-generated or client-assigned ID)
     // Fields:
-    //   - ownerId: string (required, immutable, must equal request.auth.uid)
+    //   - ownerId: string (required, immutable creator UID; must equal request.auth.uid on create)
     //   - name: string (required, 1..120 chars)
     //   - sku: string (optional, 0..60 chars)
     //   - category: string (required, 0..60 chars)
@@ -26,10 +40,12 @@ service cloud.firestore {
     //   - createdAt: timestamp (required, immutable)
     //   - updatedAt: timestamp (required)
     //
-    // Collection: transactions (append-only immutable ledger)
+    // Collection: transactions (shared non-editable store ledger; updates forbidden,
+    //   authenticated staff may create entries and delete mistaken entries paired
+    //   with atomic stock reversal in a client transaction)
     // Document ID: {txId} (auto-generated or client-assigned ID)
     // Fields:
-    //   - ownerId: string (required, immutable, must equal request.auth.uid)
+    //   - ownerId: string (required, creator UID; must equal request.auth.uid on create)
     //   - type: string (required, in ['stock_in', 'sale', 'expense'])
     //   - totalAmount: number (required, >= 0)
     //   - paymentMethod: string (required, in ['cash', 'mobile_money', 'bank_transfer', 'credit'])
@@ -53,11 +69,6 @@ service cloud.firestore {
     // Check if the user is authenticated
     function isAuthenticated() {
       return request.auth != null;
-    }
-
-    // Check if the authenticated user owns the existing document via ownerId
-    function isDocOwner() {
-      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }
 
     // Verify ownerId on create matches the authenticated user
@@ -113,6 +124,25 @@ service cloud.firestore {
     // ===============================================================
     // Domain Validators
     // ===============================================================
+
+    function isValidCategory(data) {
+      return hasOnlyAllowedFields([
+               'ownerId', 'name', 'nameLower', 'unit',
+               'lowStockThreshold', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'ownerId', 'name', 'nameLower', 'unit',
+               'lowStockThreshold', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidString(data.ownerId, 1, 128) &&
+             isValidString(data.name, 1, 60) &&
+             isValidString(data.nameLower, 1, 60) &&
+             data.unit is string &&
+             data.unit in ['pcs', 'kg', 'L'] &&
+             isNonNegativeNumber(data.lowStockThreshold) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
 
     function isValidProduct(data) {
       return hasOnlyAllowedFields([
@@ -193,20 +223,31 @@ service cloud.firestore {
     // Collection Rules
     // ===============================================================
 
+    match /categories/{categoryId} {
+      allow read: if isAuthenticated();
+      allow create: if ownerIdMatchesAuth() && isValidCategory(request.resource.data);
+      allow update: if isAuthenticated() &&
+                    areImmutableFieldsUnchanged(['ownerId', 'createdAt']) &&
+                    isValidCategory(request.resource.data);
+      allow delete: if isAuthenticated();
+    }
+
     match /products/{productId} {
-      allow read: if isDocOwner();
+      allow read: if isAuthenticated();
       allow create: if ownerIdMatchesAuth() && isValidProduct(request.resource.data);
-      allow update: if isDocOwner() &&
+      allow update: if isAuthenticated() &&
                     areImmutableFieldsUnchanged(['ownerId', 'createdAt']) &&
                     isValidProduct(request.resource.data);
-      allow delete: if isDocOwner();
+      allow delete: if isAuthenticated();
     }
 
     match /transactions/{txId} {
-      allow read: if isDocOwner();
+      allow read: if isAuthenticated();
       allow create: if ownerIdMatchesAuth() && isValidTransaction(request.resource.data);
-      // Append-only immutable ledger
-      allow update, delete: if false;
+      // Transactions remain non-editable to prevent silent tampering
+      allow update: if false;
+      // Authenticated store staff can delete mistaken ledger items (paired with atomic stock reversal)
+      allow delete: if isAuthenticated();
     }
 
     // Default deny all other paths

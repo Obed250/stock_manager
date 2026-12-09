@@ -10,20 +10,16 @@ import {
   runTransaction,
   serverTimestamp,
   updateDoc,
-  where,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 import { db } from "./firebase-config.js";
 
 const productsCol = collection(db, "products");
 const transactionsCol = collection(db, "transactions");
+const categoriesCol = collection(db, "categories");
 
-export function subscribeProducts(uid, onData, onError) {
-  const q = query(
-    productsCol,
-    where("ownerId", "==", uid),
-    orderBy("name", "asc")
-  );
+export function subscribeProducts(onData, onError) {
+  const q = query(productsCol, orderBy("name", "asc"));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -34,13 +30,8 @@ export function subscribeProducts(uid, onData, onError) {
   );
 }
 
-export function subscribeTransactions(uid, onData, onError, maxItems = 250) {
-  const q = query(
-    transactionsCol,
-    where("ownerId", "==", uid),
-    orderBy("occurredAt", "desc"),
-    limit(maxItems)
-  );
+export function subscribeTransactions(onData, onError, maxItems = 250) {
+  const q = query(transactionsCol, orderBy("occurredAt", "desc"), limit(maxItems));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -49,6 +40,99 @@ export function subscribeTransactions(uid, onData, onError, maxItems = 250) {
     },
     onError
   );
+}
+
+export function subscribeCategories(onData, onError) {
+  const q = query(categoriesCol, orderBy("name", "asc"));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      onData(items);
+    },
+    onError
+  );
+}
+
+export async function createCategory(uid, payload) {
+  const rawName = typeof payload === "string" ? payload : payload?.name;
+  const name = String(rawName || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!name) throw new Error("Category name is required.");
+  const nameLower = name.toLowerCase();
+  const unit = ["pcs", "kg", "L"].includes(payload?.unit) ? payload.unit : "pcs";
+  const rawThreshold = typeof payload === "object" ? payload?.lowStockThreshold : 3;
+  const lowStockThreshold =
+    Number.isFinite(Number(rawThreshold)) && Number(rawThreshold) >= 0 ? Number(rawThreshold) : 3;
+
+  const docRef = await addDoc(categoriesCol, {
+    ownerId: uid,
+    name,
+    nameLower,
+    unit,
+    lowStockThreshold,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+  return { id: docRef.id, name, nameLower, unit, lowStockThreshold };
+}
+
+export async function updateCategory(categoryId, payload, matchingProductIds = [], uid = null) {
+  const name = String(payload?.name || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!name) throw new Error("Category name is required.");
+  const nameLower = name.toLowerCase();
+  const unit = ["pcs", "kg", "L"].includes(payload?.unit) ? payload.unit : "pcs";
+  const lowStockThreshold =
+    Number.isFinite(Number(payload?.lowStockThreshold)) && Number(payload.lowStockThreshold) >= 0
+      ? Number(payload.lowStockThreshold)
+      : 3;
+  const batch = writeBatch(db);
+
+  if (categoryId) {
+    batch.update(doc(db, "categories", categoryId), {
+      name,
+      nameLower,
+      unit,
+      lowStockThreshold,
+      updatedAt: serverTimestamp()
+    });
+  } else if (uid) {
+    const newCatRef = doc(categoriesCol);
+    batch.set(newCatRef, {
+      ownerId: uid,
+      name,
+      nameLower,
+      unit,
+      lowStockThreshold,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+  }
+
+  for (const productId of matchingProductIds) {
+    batch.update(doc(db, "products", productId), {
+      category: name,
+      unit,
+      lowStockThreshold,
+      updatedAt: serverTimestamp()
+    });
+  }
+
+  await batch.commit();
+  return { name, nameLower, unit, lowStockThreshold };
+}
+
+export async function removeCategory(categoryId, matchingProductIds = []) {
+  const batch = writeBatch(db);
+  if (categoryId) {
+    batch.delete(doc(db, "categories", categoryId));
+  }
+  for (const productId of matchingProductIds) {
+    batch.update(doc(db, "products", productId), {
+      category: "",
+      updatedAt: serverTimestamp()
+    });
+  }
+  await batch.commit();
 }
 
 export async function registerProduct(uid, data) {
@@ -56,6 +140,9 @@ export async function registerProduct(uid, data) {
   const costPrice = Number(data.costPrice) || 0;
   const sellingPrice = Number(data.sellingPrice) || 0;
   const lowStockThreshold = Number(data.lowStockThreshold) || 0;
+  if (sellingPrice < costPrice) {
+    throw new Error("Selling price cannot be lower than cost price.");
+  }
 
   const productRef = doc(productsCol);
   const batch = writeBatch(db);
@@ -99,14 +186,19 @@ export async function registerProduct(uid, data) {
 }
 
 export async function updateProduct(productId, data) {
+  const costPrice = Number(data.costPrice) || 0;
+  const sellingPrice = Number(data.sellingPrice) || 0;
+  if (sellingPrice < costPrice) {
+    throw new Error("Selling price cannot be lower than cost price.");
+  }
   const productRef = doc(db, "products", productId);
   await updateDoc(productRef, {
     name: data.name.trim(),
     sku: (data.sku || "").trim(),
     category: (data.category || "").trim(),
     unit: (data.unit || "pcs").trim(),
-    costPrice: Number(data.costPrice) || 0,
-    sellingPrice: Number(data.sellingPrice) || 0,
+    costPrice,
+    sellingPrice,
     lowStockThreshold: Number(data.lowStockThreshold) || 0,
     updatedAt: serverTimestamp()
   });
@@ -190,6 +282,11 @@ export async function recordSale(uid, payload) {
     }
 
     const costPriceAtSale = Number(product.costPrice) || 0;
+    if (unitPrice < costPriceAtSale) {
+      throw new Error(
+        `Selling price cannot be lower than cost price (${costPriceAtSale.toLocaleString()} RWF).`
+      );
+    }
     tx.update(productRef, {
       currentStock: available - quantity,
       updatedAt: serverTimestamp()
@@ -233,5 +330,35 @@ export async function recordExpense(uid, payload) {
     note: (payload.note || "").trim(),
     occurredAt: serverTimestamp(),
     createdAt: serverTimestamp()
+  });
+}
+
+export async function removeTransaction(txId) {
+  if (!txId) throw new Error("Transaction ID is required.");
+  const txRef = doc(db, "transactions", txId);
+
+  await runTransaction(db, async (tx) => {
+    const txSnap = await tx.get(txRef);
+    if (!txSnap.exists()) {
+      throw new Error("Transaction no longer exists.");
+    }
+    const txData = txSnap.data();
+    const qty = Number(txData.quantity) || 0;
+
+    if ((txData.type === "sale" || txData.type === "stock_in") && txData.productId && qty > 0) {
+      const productRef = doc(db, "products", txData.productId);
+      const productSnap = await tx.get(productRef);
+      if (productSnap.exists()) {
+        const currentStock = Number(productSnap.data().currentStock) || 0;
+        const adjustedStock =
+          txData.type === "sale" ? currentStock + qty : Math.max(0, currentStock - qty);
+        tx.update(productRef, {
+          currentStock: adjustedStock,
+          updatedAt: serverTimestamp()
+        });
+      }
+    }
+
+    tx.delete(txRef);
   });
 }

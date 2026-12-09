@@ -1,6 +1,11 @@
-import { computeLowStockItems, getTxMetricValue, summarizePeriod } from "./analytics.js";
+import {
+  computeLowStockCategories,
+  getTxMetricValue,
+  summarizeCategories,
+  summarizePeriod
+} from "./analytics.js?v=11";
 import { paginateItems, renderPagination } from "./pagination.js";
-import { state } from "./state.js";
+import { state } from "./state.js?v=11";
 import {
   $,
   capitalize,
@@ -220,15 +225,16 @@ export function renderDashboard() {
   elements.kpiProfitSub.textContent = `Gross ${formatMoney(cur.grossProfit)} − Exp ${formatMoney(cur.expensesTotal)}`;
   formatTrendPill(elements.trendProfit, cur.netProfit, prev.netProfit, false);
 
-  const lowStockItems = computeLowStockItems(state.products);
+  const allCategories = summarizeCategories(state.products, state.categories);
+  const lowStockCategories = computeLowStockCategories(state.products, state.categories);
   const inventoryValue = state.products.reduce(
     (sum, p) => sum + (Number(p.currentStock) || 0) * (Number(p.costPrice) || 0),
     0
   );
 
-  elements.kpiLowStock.textContent = String(lowStockItems.length);
+  elements.kpiLowStock.textContent = String(lowStockCategories.length);
   elements.kpiInventoryVal.textContent = `On-hand stock value: ${formatMoney(inventoryValue)}`;
-  if (lowStockItems.length > 0) {
+  if (lowStockCategories.length > 0) {
     elements.trendStock.textContent = "Attention";
     elements.trendStock.className = "trend-pill down";
   } else {
@@ -236,28 +242,28 @@ export function renderDashboard() {
     elements.trendStock.className = "trend-pill up";
   }
 
-  const totalProducts = state.products.length;
-  const healthyPct = totalProducts === 0
+  const totalCategories = allCategories.length;
+  const healthyPct = totalCategories === 0
     ? 100
-    : Math.max(0, Math.round(((totalProducts - lowStockItems.length) / totalProducts) * 100));
+    : Math.max(0, Math.round(((totalCategories - lowStockCategories.length) / totalCategories) * 100));
   elements.stockHealthFill.style.width = `${healthyPct}%`;
-  elements.stockHealthFill.style.background = lowStockItems.length > 0 ? "var(--warn)" : "var(--success)";
-  elements.lowStockBadge.textContent = String(lowStockItems.length);
+  elements.stockHealthFill.style.background = lowStockCategories.length > 0 ? "var(--warn)" : "var(--success)";
+  elements.lowStockBadge.textContent = String(lowStockCategories.length);
 
   if (state.productsLoading) {
     elements.lowStockList.innerHTML = `<p class="empty-state">Loading stock levels...</p>`;
-  } else if (lowStockItems.length === 0) {
-    elements.lowStockList.innerHTML = `<p class="empty-state">All products are well stocked.</p>`;
+  } else if (lowStockCategories.length === 0) {
+    elements.lowStockList.innerHTML = `<p class="empty-state">All categories are well stocked.</p>`;
   } else {
-    elements.lowStockList.innerHTML = lowStockItems
+    elements.lowStockList.innerHTML = lowStockCategories
       .map(
-        (p) => `
-      <div class="list-item clickable-item" data-product-id="${escapeHtml(p.id)}">
+        (cat) => `
+      <div class="list-item">
         <div class="list-item-main">
-          <span class="list-item-title">${escapeHtml(p.name)}</span>
-          <span class="list-item-sub">Stock: <strong>${Number(p.currentStock) || 0} ${escapeHtml(p.unit || "pcs")}</strong> (Alert at ${Number(p.lowStockThreshold) || 0})</span>
+          <span class="list-item-title">${escapeHtml(cat.name)}</span>
+          <span class="list-item-sub">Stock: <strong>${cat.inStockCount} ${escapeHtml(cat.unit)}</strong> (Alert at ≤ ${cat.lowStockThreshold} ${escapeHtml(cat.unit)})</span>
         </div>
-        <button type="button" class="btn btn-accent-soft btn-xs" data-restock-id="${escapeHtml(p.id)}">+ Restock</button>
+        <button type="button" class="btn btn-accent-soft btn-xs" data-add-category="${escapeHtml(cat.name)}">+ Add Item</button>
       </div>`
       )
       .join("");
@@ -287,6 +293,7 @@ export function renderDashboard() {
     if (paged.pageItems.length === 0) {
       elements.recentTxList.innerHTML = `<p class="empty-state">No transactions recorded yet.</p>`;
     } else {
+      const productIdSet = new Set(state.products.map((p) => p.id));
       elements.recentTxList.innerHTML = paged.pageItems
         .map((tx) => {
           let typeBadge = `<span class="badge badge-info">Stock In</span>`;
@@ -301,8 +308,12 @@ export function renderDashboard() {
             tx.type === "expense"
               ? `${formatPayment(tx.paymentMethod)}${tx.partyName ? ` • ${tx.partyName}` : ""}`
               : `${tx.quantity} × ${formatMoney(tx.unitPrice)} • ${formatPayment(tx.paymentMethod)}`;
+          const canOpenProduct = tx.type !== "expense" && tx.productId && productIdSet.has(tx.productId);
+          const itemAttrs = canOpenProduct
+            ? `class="list-item clickable-item" data-product-id="${escapeHtml(tx.productId)}" title="Open ${escapeHtml(label)}"`
+            : `class="list-item"`;
           return `
-          <div class="list-item">
+          <div ${itemAttrs}>
             <div class="list-item-main">
               <span class="list-item-title recent-tx-title">${typeBadge} <span>${escapeHtml(label)}</span></span>
               <span class="list-item-sub">${escapeHtml(sub)} • ${formatDateTime(tx.occurredAt)}</span>

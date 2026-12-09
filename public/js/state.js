@@ -1,15 +1,19 @@
 import { getTxTimestampMs } from "./utils.js";
 
+const SHARED_CACHE_KEY = "stock_manager_shared_cache_v1";
+
 export const state = {
   user: null,
   activeView: "dashboard",
   timeframeDays: 1,
   selectedProductId: null,
+  selectedCategory: "all",
   selectedImageFile: null,
   previewObjectUrl: null,
   removeExistingImage: false,
   productsLoading: true,
   transactionsLoading: true,
+  categoriesLoading: true,
   productsPage: 1,
   productsPageSize: 10,
   recentTxPage: 1,
@@ -18,7 +22,8 @@ export const state = {
   txPageSize: 10,
   txFilter: "all",
   products: [],
-  transactions: []
+  transactions: [],
+  categories: []
 };
 
 const listeners = new Set();
@@ -49,6 +54,13 @@ export function sortTransactions(items) {
   });
 }
 
+export function sortCategories(items) {
+  return [...items].sort((a, b) =>
+    (a.name || "").localeCompare(b.name || "", undefined, { sensitivity: "base" }) ||
+    String(a.id || "").localeCompare(String(b.id || ""))
+  );
+}
+
 export function setProducts(items) {
   state.products = sortProducts(items);
   state.productsLoading = false;
@@ -61,30 +73,36 @@ export function setTransactions(items) {
   emit("transactions");
 }
 
-export function setLoading(productsLoading, transactionsLoading) {
+export function setCategories(items) {
+  state.categories = sortCategories(items);
+  state.categoriesLoading = false;
+  emit("categories");
+}
+
+export function setLoading(productsLoading, transactionsLoading, categoriesLoading = state.categoriesLoading) {
   state.productsLoading = productsLoading;
   state.transactionsLoading = transactionsLoading;
+  state.categoriesLoading = categoriesLoading;
   emit("loading");
 }
 
 export function resetStore() {
   state.products = [];
   state.transactions = [];
+  state.categories = [];
   state.productsLoading = true;
   state.transactionsLoading = true;
+  state.categoriesLoading = true;
   state.selectedProductId = null;
+  state.selectedCategory = "all";
   state.productsPage = 1;
   state.recentTxPage = 1;
   state.txPage = 1;
   emit("reset");
 }
 
-function getCacheKey(uid) {
-  return `stock_manager_cache_${uid}`;
-}
-
-export function saveCache(uid) {
-  if (!uid || typeof localStorage === "undefined") return;
+export function saveCache() {
+  if (typeof localStorage === "undefined") return;
   try {
     const serializedProducts = state.products.map((p) => ({
       ...p,
@@ -96,19 +114,28 @@ export function saveCache(uid) {
       occurredAt: getTxTimestampMs(tx.occurredAt),
       createdAt: tx.createdAt ? getTxTimestampMs(tx.createdAt) : null
     }));
+    const serializedCategories = state.categories.map((c) => ({
+      ...c,
+      createdAt: c.createdAt ? getTxTimestampMs(c.createdAt) : null,
+      updatedAt: c.updatedAt ? getTxTimestampMs(c.updatedAt) : null
+    }));
     localStorage.setItem(
-      getCacheKey(uid),
-      JSON.stringify({ products: serializedProducts, transactions: serializedTx })
+      SHARED_CACHE_KEY,
+      JSON.stringify({
+        products: serializedProducts,
+        transactions: serializedTx,
+        categories: serializedCategories
+      })
     );
   } catch {
     // Ignore storage quota or serialization errors
   }
 }
 
-export function hydrateFromCache(uid) {
-  if (!uid || typeof localStorage === "undefined") return false;
+export function hydrateFromCache() {
+  if (typeof localStorage === "undefined") return false;
   try {
-    const raw = localStorage.getItem(getCacheKey(uid));
+    const raw = localStorage.getItem(SHARED_CACHE_KEY);
     if (!raw) return false;
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed.products)) {
@@ -119,6 +146,11 @@ export function hydrateFromCache(uid) {
       state.transactions = sortTransactions(parsed.transactions);
       state.transactionsLoading = false;
     }
+    if (Array.isArray(parsed.categories)) {
+      state.categories = sortCategories(parsed.categories);
+      state.categoriesLoading = false;
+    }
+    emit("categories");
     emit("products");
     emit("transactions");
     return true;

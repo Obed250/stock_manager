@@ -1,32 +1,41 @@
 import { logOut, signInEmail, signInGoogle, subscribeAuth } from "./auth.js";
 import { initCustomSelects } from "./custom-select.js";
-import { initDashboard, renderDashboard } from "./dashboard.js";
-import { subscribeProducts, subscribeTransactions } from "./db.js";
-import { closeAllModals, hasUnsavedChanges, initModals } from "./modals.js?v=9";
+import { initDashboard, renderDashboard } from "./dashboard.js?v=11";
+import { subscribeCategories, subscribeProducts, subscribeTransactions } from "./db.js?v=11";
+import { closeAllModals, hasUnsavedChanges, initModals } from "./modals.js?v=11";
+import {
+  deriveConnectionState,
+  getConnectionFeedback,
+  SLOW_LOAD_MS,
+  STALL_LOAD_MS
+} from "./network.js?v=11";
 import {
   initProducts,
+  openProductModal,
+  renderCategories,
   renderProductDetail,
   renderProducts,
   requestDeleteProduct,
   startEditProduct
-} from "./products.js?v=9";
+} from "./products.js?v=11";
 import {
   hydrateFromCache,
   onStateChange,
   resetStore,
   saveCache,
+  setCategories,
   setLoading,
   setProducts,
   setTransactions,
   state
-} from "./state.js";
+} from "./state.js?v=11";
 import {
   closeFabMenu,
   initTransactions,
   openActionModal,
   renderTransactions,
   syncTransactionProductSelects
-} from "./transactions.js?v=9";
+} from "./transactions.js?v=11";
 import { $, getFriendlyError, notifyError, setSubmitting, showToast } from "./utils.js";
 
 const SESSION_KEY = "stock_manager_session_start";
@@ -64,6 +73,17 @@ function clearLastView() {
 }
 
 const elements = {
+  appLoader: $("app-loader"),
+  appLoaderTitle: $("app-loader-title"),
+  appLoaderMessage: $("app-loader-message"),
+  appLoaderBadge: $("app-loader-badge"),
+  appLoaderRetry: $("app-loader-retry"),
+  appSyncBar: $("app-sync-bar"),
+  syncStatus: $("sync-status"),
+  networkBanner: $("network-banner"),
+  networkBannerTitle: $("network-banner-title"),
+  networkBannerMessage: $("network-banner-message"),
+  networkRetryBtn: $("network-retry-btn"),
   authScreen: $("auth-screen"),
   appShell: $("app-shell"),
   userDisplay: $("user-display"),
@@ -81,19 +101,220 @@ const elements = {
   detailSellBtn: $("detail-sell-btn"),
   detailRestockBtn: $("detail-restock-btn"),
   detailEditBtn: $("detail-edit-btn"),
+  detailDeleteBtn: $("detail-delete-btn"),
   detailAllTxBtn: $("detail-all-tx-btn"),
   txSearch: $("tx-search")
 };
 
 let unsubProducts = null;
 let unsubTransactions = null;
+let unsubCategories = null;
+let authResolved = false;
+let hasCachedData = false;
+let productsSynced = false;
+let transactionsSynced = false;
+let categoriesSynced = false;
+let syncError = false;
+let loadStartedAt = Date.now();
+let slowLoadTimer = null;
+let stallLoadTimer = null;
+let wasOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+
+function clearLoadTimers() {
+  if (slowLoadTimer) {
+    clearTimeout(slowLoadTimer);
+    slowLoadTimer = null;
+  }
+  if (stallLoadTimer) {
+    clearTimeout(stallLoadTimer);
+    stallLoadTimer = null;
+  }
+}
+
+function isWaitingForSync() {
+  return (
+    !authResolved ||
+    (Boolean(state.user) && (!productsSynced || !transactionsSynced || !categoriesSynced))
+  );
+}
+
+function shouldKeepLoaderVisible() {
+  if (!authResolved) return true;
+  if (!state.user) return false;
+  return !hasCachedData && !productsSynced && !transactionsSynced;
+}
+
+function armLoadTimers() {
+  clearLoadTimers();
+  loadStartedAt = Date.now();
+  slowLoadTimer = setTimeout(() => {
+    slowLoadTimer = null;
+    refreshNetworkUI();
+  }, SLOW_LOAD_MS);
+  stallLoadTimer = setTimeout(() => {
+    stallLoadTimer = null;
+    refreshNetworkUI();
+  }, STALL_LOAD_MS);
+}
+
+function refreshNetworkUI() {
+  const online = typeof navigator === "undefined" ? true : navigator.onLine !== false;
+  const loading = isWaitingForSync();
+  if (!loading) {
+    clearLoadTimers();
+  }
+  const elapsedMs = loading ? Date.now() - loadStartedAt : 0;
+  const status = deriveConnectionState({
+    online,
+    isLoading: loading,
+    elapsedMs,
+    hasError: syncError
+  });
+  const stalled = loading && elapsedMs >= STALL_LOAD_MS;
+  const feedback = getConnectionFeedback(status, {
+    hasCachedData,
+    phase: authResolved ? "sync" : "auth",
+    stalled
+  });
+
+  const showLoader = shouldKeepLoaderVisible();
+  if (elements.appLoader) {
+    elements.appLoader.classList.toggle("hidden", !showLoader);
+    if (showLoader) {
+      elements.appLoader.dataset.state = status === "slow" && stalled ? "stalled" : status;
+      if (elements.appLoaderTitle) elements.appLoaderTitle.textContent = feedback.loaderTitle;
+      if (elements.appLoaderMessage) elements.appLoaderMessage.textContent = feedback.loaderMessage;
+      if (elements.appLoaderBadge) {
+        const showBadge = status === "offline" || status === "slow" || status === "error";
+        elements.appLoaderBadge.textContent =
+          status === "slow" ? "Slow Network" : status === "offline" ? "Offline" : "Connection Issue";
+        elements.appLoaderBadge.classList.toggle("hidden", !showBadge);
+      }
+      if (elements.appLoaderRetry) {
+        elements.appLoaderRetry.classList.toggle("hidden", !feedback.showRetry);
+      }
+    }
+  }
+
+  if (elements.syncStatus) {
+    elements.syncStatus.className = `sync-pill ${feedback.pillTone}`;
+    elements.syncStatus.innerHTML = `<span class="dot"></span> ${feedback.pillLabel}`;
+  }
+
+  if (elements.appSyncBar) {
+    const showTopBar = !showLoader && Boolean(state.user) && loading && online && !syncError;
+    elements.appSyncBar.classList.toggle("hidden", !showTopBar);
+  }
+
+  if (elements.networkBanner) {
+    const showBanner =
+      !showLoader && Boolean(state.user) && (status === "offline" || status === "slow" || status === "error");
+    elements.networkBanner.classList.toggle("hidden", !showBanner);
+    elements.networkBanner.classList.toggle("is-offline", status === "offline");
+    elements.networkBanner.classList.toggle("is-slow", status === "slow");
+    elements.networkBanner.classList.toggle("is-error", status === "error");
+    if (showBanner) {
+      if (elements.networkBannerTitle) elements.networkBannerTitle.textContent = feedback.bannerTitle;
+      if (elements.networkBannerMessage) elements.networkBannerMessage.textContent = feedback.bannerMessage;
+    }
+  }
+}
 
 function clearSubscriptions() {
   if (unsubProducts) unsubProducts();
   if (unsubTransactions) unsubTransactions();
+  if (unsubCategories) unsubCategories();
   unsubProducts = null;
   unsubTransactions = null;
+  unsubCategories = null;
 }
+
+function attachSharedStoreListeners() {
+  clearSubscriptions();
+  productsSynced = false;
+  transactionsSynced = false;
+  categoriesSynced = false;
+  syncError = false;
+  armLoadTimers();
+  refreshNetworkUI();
+
+  const revealShellIfWaiting = () => {
+    if (elements.appShell.classList.contains("hidden") && state.user) {
+      elements.appShell.classList.remove("hidden");
+      requestAnimationFrame(() => updateNavIndicators(false));
+    }
+  };
+
+  unsubProducts = subscribeProducts(
+    (items) => {
+      productsSynced = true;
+      syncError = false;
+      setProducts(items);
+      saveCache();
+      revealShellIfWaiting();
+      refreshNetworkUI();
+    },
+    (err) => {
+      syncError = true;
+      refreshNetworkUI();
+      notifyError("Products listener error", err, "Unable to load products right now.");
+    }
+  );
+
+  unsubTransactions = subscribeTransactions(
+    (items) => {
+      transactionsSynced = true;
+      syncError = false;
+      setTransactions(items);
+      saveCache();
+      revealShellIfWaiting();
+      refreshNetworkUI();
+    },
+    (err) => {
+      syncError = true;
+      refreshNetworkUI();
+      notifyError("Transactions listener error", err, "Unable to load transactions right now.");
+    }
+  );
+
+  unsubCategories = subscribeCategories(
+    (items) => {
+      categoriesSynced = true;
+      syncError = false;
+      setCategories(items);
+      saveCache();
+      refreshNetworkUI();
+    },
+    (err) => {
+      syncError = true;
+      refreshNetworkUI();
+      notifyError("Categories listener error", err, "Unable to load categories right now.");
+    }
+  );
+}
+
+function handleNetworkRetry() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    refreshNetworkUI();
+    showToast("You're still offline. Check your internet connection.", true);
+    return;
+  }
+  if (!authResolved) {
+    window.location.reload();
+    return;
+  }
+  if (state.user) {
+    attachSharedStoreListeners();
+    showToast("Reconnecting and syncing your store…");
+    return;
+  }
+  window.location.reload();
+}
+
+window.__stockManagerBooted = true;
+window.__stockManagerRetry = handleNetworkRetry;
+armLoadTimers();
+refreshNetworkUI();
 
 function updateNavIndicators(animate = false) {
   [".nav-tabs", ".mobile-bottom-nav"].forEach((selector) => {
@@ -145,7 +366,15 @@ export function switchView(viewName) {
 }
 
 onStateChange((scope) => {
+  if (scope === "categories") {
+    renderCategories();
+    renderProducts();
+    renderDashboard();
+    renderProductDetail(switchView);
+    return;
+  }
   if (scope === "products" || scope === "loading" || scope === "reset") {
+    renderCategories();
     renderProducts();
     syncTransactionProductSelects();
   }
@@ -213,11 +442,18 @@ function enforceSessionLimit() {
 }
 
 subscribeAuth((user) => {
+  authResolved = true;
   clearSubscriptions();
   clearSessionTimer();
   state.user = user;
 
   if (!user) {
+    hasCachedData = false;
+    productsSynced = false;
+    transactionsSynced = false;
+    categoriesSynced = false;
+    syncError = false;
+    clearLoadTimers();
     clearSessionStart();
     clearLastView();
     closeAllModals();
@@ -226,21 +462,25 @@ subscribeAuth((user) => {
     elements.authPassword.value = "";
     elements.authScreen.classList.remove("hidden");
     elements.appShell.classList.add("hidden");
+    refreshNetworkUI();
     return;
   }
 
   if (!enforceSessionLimit()) {
     state.user = null;
+    refreshNetworkUI();
     return;
   }
 
   elements.authPassword.value = "";
   elements.authScreen.classList.add("hidden");
-  elements.appShell.classList.remove("hidden");
   elements.userDisplay.textContent = user.email || user.displayName || "Signed in";
-  const hasCache = hydrateFromCache(user.uid);
-  if (!hasCache) {
-    setLoading(true, true);
+  hasCachedData = hydrateFromCache();
+  if (hasCachedData) {
+    elements.appShell.classList.remove("hidden");
+  } else {
+    elements.appShell.classList.add("hidden");
+    setLoading(true, true, true);
   }
   const saved = getLastView();
   if (saved) {
@@ -249,28 +489,39 @@ subscribeAuth((user) => {
       renderProductDetail(switchView);
     }
     switchView(saved.viewName);
-  } else {
+  } else if (hasCachedData) {
     requestAnimationFrame(() => updateNavIndicators(false));
   }
 
-  unsubProducts = subscribeProducts(
-    user.uid,
-    (items) => {
-      setProducts(items);
-      saveCache(user.uid);
-    },
-    (err) => notifyError("Products listener error", err, "Unable to load products right now.")
-  );
-
-  unsubTransactions = subscribeTransactions(
-    user.uid,
-    (items) => {
-      setTransactions(items);
-      saveCache(user.uid);
-    },
-    (err) => notifyError("Transactions listener error", err, "Unable to load transactions right now.")
-  );
+  attachSharedStoreListeners();
 });
+
+window.addEventListener("offline", () => {
+  wasOffline = true;
+  refreshNetworkUI();
+});
+
+window.addEventListener("online", () => {
+  const recovered = wasOffline;
+  wasOffline = false;
+  syncError = false;
+  if (!authResolved) {
+    window.location.reload();
+    return;
+  }
+  if (state.user && (!productsSynced || !transactionsSynced || !categoriesSynced || recovered)) {
+    attachSharedStoreListeners();
+    if (recovered && !shouldKeepLoaderVisible()) {
+      showToast("Back online — syncing latest store data.");
+    }
+    return;
+  }
+  refreshNetworkUI();
+});
+
+if (elements.networkRetryBtn) {
+  elements.networkRetryBtn.addEventListener("click", handleNetworkRetry);
+}
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
@@ -289,6 +540,11 @@ initTransactions();
 elements.authForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   elements.authError.classList.add("hidden");
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    elements.authError.textContent = "You're currently offline. Connect to the internet to sign in.";
+    elements.authError.classList.remove("hidden");
+    return;
+  }
   await setSubmitting(elements.authForm, elements.authSubmitBtn, async () => {
     try {
       setSessionStart(Date.now());
@@ -307,6 +563,11 @@ elements.authForm.addEventListener("submit", async (e) => {
 
 elements.googleBtn.addEventListener("click", async () => {
   elements.authError.classList.add("hidden");
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    elements.authError.textContent = "You're currently offline. Connect to the internet to sign in.";
+    elements.authError.classList.remove("hidden");
+    return;
+  }
   await setSubmitting(null, elements.googleBtn, async () => {
     try {
       setSessionStart(Date.now());
@@ -344,6 +605,12 @@ document.addEventListener("click", (e) => {
     return;
   }
 
+  const addCategoryBtn = e.target.closest("[data-add-category]");
+  if (addCategoryBtn) {
+    openProductModal(false, addCategoryBtn.dataset.addCategory || "");
+    return;
+  }
+
   const editBtn = e.target.closest("[data-edit-id]");
   if (editBtn) {
     startEditProduct(editBtn.dataset.editId);
@@ -357,7 +624,7 @@ document.addEventListener("click", (e) => {
   }
 
   const productRow = e.target.closest("[data-product-id]");
-  if (productRow && !e.target.closest("button")) {
+  if (productRow && !e.target.closest("button, .actions-col, .row-actions")) {
     state.selectedProductId = productRow.dataset.productId;
     renderProductDetail(switchView);
     switchView("product-detail");
@@ -378,6 +645,12 @@ elements.detailRestockBtn.addEventListener("click", () => {
 elements.detailEditBtn.addEventListener("click", () => {
   if (state.selectedProductId) startEditProduct(state.selectedProductId);
 });
+
+if (elements.detailDeleteBtn) {
+  elements.detailDeleteBtn.addEventListener("click", () => {
+    if (state.selectedProductId) requestDeleteProduct(state.selectedProductId);
+  });
+}
 
 window.addEventListener("resize", () => updateNavIndicators(false));
 

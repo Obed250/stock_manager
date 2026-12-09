@@ -52,15 +52,15 @@ async function compressToBlob(img, maxDim, quality) {
   });
 }
 
-export async function uploadProductImages(uid, productId, file) {
+export async function uploadProductImages(productId, file) {
   const img = await loadImage(file);
   const [mainBlob, thumbBlob] = await Promise.all([
     compressToBlob(img, 600, 0.78),
     compressToBlob(img, 140, 0.72)
   ]);
 
-  const mainRef = ref(storage, `products/${uid}/${productId}/main.jpg`);
-  const thumbRef = ref(storage, `products/${uid}/${productId}/thumb.jpg`);
+  const mainRef = ref(storage, `products/${productId}/main.jpg`);
+  const thumbRef = ref(storage, `products/${productId}/thumb.jpg`);
   const meta = { contentType: "image/jpeg", cacheControl: "public,max-age=86400" };
 
   await Promise.all([
@@ -76,11 +76,17 @@ export async function uploadProductImages(uid, productId, file) {
   return { imageUrl, thumbUrl };
 }
 
-export async function deleteProductImages(uid, productId) {
+export async function deleteProductImages(productId, legacyOwnerId = null) {
   const paths = [
-    `products/${uid}/${productId}/main.jpg`,
-    `products/${uid}/${productId}/thumb.jpg`
+    `products/${productId}/main.jpg`,
+    `products/${productId}/thumb.jpg`
   ];
+  if (legacyOwnerId) {
+    paths.push(
+      `products/${legacyOwnerId}/${productId}/main.jpg`,
+      `products/${legacyOwnerId}/${productId}/thumb.jpg`
+    );
+  }
   await Promise.all(
     paths.map((p) =>
       deleteObject(ref(storage, p)).catch((err) => {

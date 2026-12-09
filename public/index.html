@@ -12,7 +12,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
-  <link rel="stylesheet" href="css/styles.css?v=9" />
+  <link rel="stylesheet" href="css/styles.css?v=11" />
 </head>
 <body>
   <!-- Fixed Ambient Mesh Background -->
@@ -20,6 +20,25 @@
     <span class="orb orb-orange"></span>
     <span class="orb orb-green"></span>
     <span class="orb orb-blue"></span>
+  </div>
+
+  <!-- App Boot & Loading Screen (visible immediately before Firebase Auth/data resolves) -->
+  <div id="app-loader" class="app-loader" data-state="loading" role="status" aria-live="polite">
+    <div class="app-loader-card glass-surface">
+      <div class="app-loader-brand-wrap">
+        <span class="app-loader-ring" aria-hidden="true"></span>
+        <div class="brand-mark">SM</div>
+      </div>
+      <span id="app-loader-badge" class="app-loader-badge hidden"></span>
+      <h2 id="app-loader-title" class="app-loader-title">Stock Manager</h2>
+      <p id="app-loader-message" class="app-loader-message">Loading your store…</p>
+      <div class="app-loader-bar" aria-hidden="true">
+        <span class="app-loader-bar-fill"></span>
+      </div>
+      <button type="button" id="app-loader-retry" class="btn btn-primary btn-sm app-loader-retry hidden">
+        Retry Connection
+      </button>
+    </div>
   </div>
 
   <!-- Auth Screen -->
@@ -60,6 +79,9 @@
 
   <!-- Main App Shell -->
   <div id="app-shell" class="app-shell hidden">
+    <div id="app-sync-bar" class="app-sync-bar hidden" aria-hidden="true">
+      <span class="app-sync-bar-fill"></span>
+    </div>
     <header class="topbar">
       <div class="topbar-inner">
         <div class="topbar-brand">
@@ -93,6 +115,22 @@
     </header>
 
     <main class="container">
+      <!-- Network & Slow-Connection Fallback Banner -->
+      <div id="network-banner" class="network-banner hidden" role="status" aria-live="polite">
+        <span class="network-banner-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+        </span>
+        <div class="network-banner-copy">
+          <strong id="network-banner-title" class="network-banner-title"></strong>
+          <p id="network-banner-message" class="network-banner-message"></p>
+        </div>
+        <button type="button" id="network-retry-btn" class="btn btn-outline btn-xs network-retry-btn">Retry</button>
+      </div>
+
       <!-- Dashboard View -->
       <section id="view-dashboard" class="view active">
         <div class="section-head">
@@ -192,6 +230,17 @@
           </div>
         </div>
 
+        <div class="category-bar-wrap">
+          <div id="category-filter-pills" class="category-pills" role="tablist" aria-label="Filter products by category"></div>
+          <button type="button" id="manage-categories-btn" class="btn btn-outline btn-xs category-manage-trigger">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+              <line x1="7" y1="7" x2="7.01" y2="7"></line>
+            </svg>
+            <span>Manage Categories</span>
+          </button>
+        </div>
+
         <section class="panel table-panel">
           <div class="table-wrap">
             <table>
@@ -229,6 +278,7 @@
             <button type="button" id="detail-sell-btn" class="btn btn-primary btn-sm">Sell</button>
             <button type="button" id="detail-restock-btn" class="btn btn-outline btn-sm">+ Stock In</button>
             <button type="button" id="detail-edit-btn" class="btn btn-ghost btn-sm">Edit</button>
+            <button type="button" id="detail-delete-btn" class="btn btn-danger btn-sm">Delete</button>
           </div>
         </div>
 
@@ -271,7 +321,24 @@
         <div class="section-head">
           <div>
             <h2>Transactions Ledger</h2>
-            <p class="muted">Immutable history of every sale, stock-in, and expense</p>
+            <p class="muted">History of every sale, stock-in, and expense</p>
+          </div>
+          <div class="quick-actions ledger-utility-bar">
+            <button type="button" id="export-tx-btn" class="btn btn-outline btn-xs">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Export CSV</span>
+            </button>
+            <button type="button" id="manage-categories-tx-btn" class="btn btn-outline btn-xs category-manage-trigger">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+                <line x1="7" y1="7" x2="7.01" y2="7"></line>
+              </svg>
+              <span>Manage Categories</span>
+            </button>
           </div>
         </div>
 
@@ -294,7 +361,7 @@
             </div>
           </div>
           <div class="table-wrap">
-            <table>
+            <table class="ledger-table">
               <thead>
                 <tr>
                   <th>Date</th>
@@ -303,10 +370,11 @@
                   <th class="num">Qty</th>
                   <th>Payment &amp; Party</th>
                   <th class="num">Total</th>
+                  <th class="actions-col">Actions</th>
                 </tr>
               </thead>
               <tbody id="tx-tbody">
-                <tr><td colspan="6" class="empty-cell">No transactions recorded yet.</td></tr>
+                <tr class="tx-empty-row"><td colspan="7" class="empty-cell">No transactions recorded yet.</td></tr>
               </tbody>
             </table>
           </div>
@@ -382,31 +450,40 @@
       </div>
       <form id="product-form" class="stack compact-form">
         <input type="hidden" id="prod-edit-id" />
+        <div class="category-select-row">
+          <select id="prod-category" class="plain-input" required aria-label="Product Category">
+            <option value="">Select category *</option>
+          </select>
+          <button type="button" id="prod-new-category-btn" class="btn btn-outline btn-sm" title="Create a new category">+ New</button>
+        </div>
+        <div id="prod-inline-category-wrap" class="inline-category-box hidden">
+          <input type="text" id="prod-inline-category-input" class="plain-input" maxlength="60" placeholder="New category name (e.g. Chargers)" aria-label="New category name" />
+          <div class="field-row">
+            <select id="prod-inline-category-unit" class="plain-input" aria-label="Category unit">
+              <option value="pcs">Pieces (pcs)</option>
+              <option value="kg">Kilograms (kg)</option>
+              <option value="L">Liters (L)</option>
+            </select>
+            <input type="number" id="prod-inline-category-threshold" class="plain-input" min="0" step="1" placeholder="Low alert (default 3)" aria-label="Category low stock alert" />
+          </div>
+          <div class="inline-category-actions">
+            <button type="button" id="prod-inline-category-save" class="btn btn-primary btn-xs">Create Category</button>
+            <button type="button" id="prod-inline-category-cancel" class="btn btn-ghost btn-xs">Cancel</button>
+          </div>
+        </div>
         <input type="text" id="prod-name" class="plain-input" required maxlength="120" placeholder="Product Name *" aria-label="Product Name" />
         <div class="input-with-btn">
-          <input type="text" id="prod-sku" class="plain-input" maxlength="60" placeholder="Serial / Barcode / SKU (optional)" aria-label="Serial, Barcode, or SKU" />
+          <input type="text" id="prod-sku" class="plain-input" required maxlength="60" placeholder="QR Code / Barcode * (scan required)" aria-label="QR Code or Barcode" />
           <button type="button" id="scan-sku-btn" class="btn btn-outline btn-sm">Scan</button>
         </div>
         <div class="field-row">
           <input type="number" id="prod-cost" class="plain-input" min="0" step="0.01" required placeholder="Cost Price *" aria-label="Cost Price" />
           <input type="number" id="prod-price" class="plain-input" min="0" step="0.01" required placeholder="Selling Price *" aria-label="Selling Price" />
         </div>
-        <div id="prod-initial-stock-wrap">
-          <input type="number" id="prod-initial-stock" class="plain-input" min="0" step="1" placeholder="Initial Stock (default 0)" aria-label="Initial Stock" />
-        </div>
 
         <details class="more-fields" id="prod-more-details">
-          <summary>More details (category, unit, alert, photo)</summary>
+          <summary>Product photo (optional)</summary>
           <div class="stack more-fields-body">
-            <div class="field-row">
-              <input type="text" id="prod-category" class="plain-input" maxlength="60" placeholder="Category (e.g. Beverages)" aria-label="Category" />
-              <select id="prod-unit" class="plain-input" aria-label="Unit">
-                <option value="pcs">Pieces (pcs)</option>
-                <option value="kg">Kilograms (kg)</option>
-                <option value="L">Liters (L)</option>
-              </select>
-            </div>
-            <input type="number" id="prod-threshold" class="plain-input" min="0" step="1" placeholder="Low stock alert (min quantity)" aria-label="Low stock alert minimum quantity" />
             <div class="image-picker-row">
               <div id="prod-image-preview" class="prod-thumb-box empty" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -443,6 +520,32 @@
 
         <button type="submit" id="prod-submit-btn" class="btn btn-primary btn-full">Save Product</button>
       </form>
+    </div>
+  </div>
+
+  <!-- Manage Categories Modal -->
+  <div id="category-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="category-modal-title">
+    <div class="modal-card category-modal-card">
+      <div class="panel-head">
+        <h3 id="category-modal-title">Manage Categories</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal="category-modal">Close</button>
+      </div>
+      <p class="muted category-modal-sub">Products inside each category count as its stock. Set a custom unit and low-stock alert per category.</p>
+      <form id="category-create-form" class="stack compact-form category-create-form">
+        <input type="text" id="category-new-name" class="plain-input" required maxlength="60" placeholder="Category name * (e.g. Chargers)" aria-label="New category name" />
+        <div class="field-row">
+          <select id="category-new-unit" class="plain-input" aria-label="Category unit">
+            <option value="pcs">Pieces (pcs)</option>
+            <option value="kg">Kilograms (kg)</option>
+            <option value="L">Liters (L)</option>
+          </select>
+          <input type="number" id="category-new-threshold" class="plain-input" min="0" step="1" placeholder="Low stock alert (default 3)" aria-label="Low stock alert threshold" />
+        </div>
+        <button type="submit" id="category-create-btn" class="btn btn-primary btn-sm btn-full">Add Category</button>
+      </form>
+      <div id="category-manage-list" class="category-manage-list">
+        <p class="empty-state">No categories created yet.</p>
+      </div>
     </div>
   </div>
 
@@ -703,6 +806,10 @@
         <button type="button" class="btn btn-ghost btn-sm" data-close-modal="confirm-modal">Close</button>
       </div>
       <p id="confirm-message" class="muted"></p>
+      <label id="confirm-double-wrap" class="confirm-double-check hidden">
+        <input type="checkbox" id="confirm-double-check" />
+        <span id="confirm-double-label">I understand this cannot be undone.</span>
+      </label>
       <div class="modal-actions">
         <button type="button" id="confirm-cancel-btn" class="btn btn-outline btn-sm">Cancel</button>
         <button type="button" id="confirm-ok-btn" class="btn btn-danger btn-sm">Delete</button>
@@ -713,6 +820,7 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=9"></script>
+  <script src="js/boot-guard.js?v=11" defer></script>
+  <script type="module" src="js/app.js?v=11"></script>
 </body>
 </html>

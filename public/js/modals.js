@@ -6,11 +6,12 @@ import {
   startScanner,
   stopScanner,
   toggleTorch
-} from "./scanner.js?v=9";
+} from "./scanner.js?v=11";
 import { $, notifyError } from "./utils.js";
 
 const ALL_MODAL_IDS = [
   "product-modal",
+  "category-modal",
   "sale-modal",
   "stockin-modal",
   "expense-modal",
@@ -36,6 +37,7 @@ const dirtyModals = new Set();
 let activeScannerCallback = null;
 let activePermissionStatus = null;
 let pendingConfirmHandler = null;
+let pendingDoubleConfirm = null;
 let isScanningGalleryImage = false;
 let scannerCameraActive = false;
 
@@ -64,6 +66,9 @@ const elements = {
   confirmModal: $("confirm-modal"),
   confirmTitle: $("confirm-title"),
   confirmMessage: $("confirm-message"),
+  confirmDoubleWrap: $("confirm-double-wrap"),
+  confirmDoubleCheck: $("confirm-double-check"),
+  confirmDoubleLabel: $("confirm-double-label"),
   confirmCancelBtn: $("confirm-cancel-btn"),
   confirmOkBtn: $("confirm-ok-btn"),
   imageModalTitle: $("image-modal-title"),
@@ -300,18 +305,44 @@ export function openModal(modalId) {
   }
 }
 
+function resetConfirmModalState() {
+  pendingDoubleConfirm = null;
+  if (elements.confirmDoubleWrap) {
+    elements.confirmDoubleWrap.classList.add("hidden");
+  }
+  if (elements.confirmDoubleCheck) {
+    elements.confirmDoubleCheck.checked = false;
+  }
+  if (elements.confirmOkBtn) {
+    elements.confirmOkBtn.disabled = false;
+  }
+}
+
 export function closeModal(modalId) {
   markModalClean(modalId);
   if (modalId === "scanner-modal") {
     closeScannerModal();
     return;
   }
+  if (modalId === "confirm-modal") {
+    pendingConfirmHandler = null;
+    resetConfirmModalState();
+  }
   const el = $(modalId);
   if (el) el.classList.add("hidden");
 }
 
-export function openConfirmModal({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", onConfirm }) {
+export function openConfirmModal({
+  title,
+  message,
+  confirmLabel = "Confirm",
+  cancelLabel = "Cancel",
+  onConfirm,
+  doubleConfirm = null
+}) {
+  resetConfirmModalState();
   pendingConfirmHandler = onConfirm;
+  pendingDoubleConfirm = doubleConfirm;
   elements.confirmTitle.textContent = title;
   elements.confirmMessage.textContent = message;
   elements.confirmOkBtn.textContent = confirmLabel;
@@ -480,23 +511,56 @@ export function initModals() {
     if (cb) cb(code);
   });
 
+  if (elements.confirmDoubleCheck) {
+    elements.confirmDoubleCheck.addEventListener("change", () => {
+      if (!elements.confirmDoubleWrap.classList.contains("hidden")) {
+        elements.confirmOkBtn.disabled = !elements.confirmDoubleCheck.checked;
+      }
+    });
+  }
+
   elements.confirmCancelBtn.addEventListener("click", () => {
     pendingConfirmHandler = null;
+    resetConfirmModalState();
     closeModal("confirm-modal");
   });
 
   elements.confirmOkBtn.addEventListener("click", async () => {
     if (!pendingConfirmHandler) return;
+
+    // Step 1 -> Step 2 transition for double-confirmed destructive actions
+    if (pendingDoubleConfirm) {
+      const step2 = pendingDoubleConfirm;
+      pendingDoubleConfirm = null;
+      elements.confirmTitle.textContent = step2.title || "Final Confirmation";
+      elements.confirmMessage.textContent =
+        step2.message || "Please confirm that you want to permanently delete this record.";
+      elements.confirmOkBtn.textContent = step2.confirmLabel || "Permanently Delete";
+      if (elements.confirmDoubleLabel) {
+        elements.confirmDoubleLabel.textContent =
+          step2.checkLabel || "I understand this cannot be undone.";
+      }
+      if (elements.confirmDoubleCheck && elements.confirmDoubleWrap) {
+        elements.confirmDoubleCheck.checked = false;
+        elements.confirmDoubleWrap.classList.remove("hidden");
+        elements.confirmOkBtn.disabled = true;
+      }
+      return;
+    }
+
     const handler = pendingConfirmHandler;
     pendingConfirmHandler = null;
     elements.confirmOkBtn.disabled = true;
     try {
       await handler();
+      resetConfirmModalState();
       closeModal("confirm-modal");
     } catch (err) {
       notifyError("Confirm action error", err, "Could not complete action.");
     } finally {
-      elements.confirmOkBtn.disabled = false;
+      if (elements.confirmDoubleWrap?.classList.contains("hidden")) {
+        elements.confirmOkBtn.disabled = false;
+      }
     }
   });
 }

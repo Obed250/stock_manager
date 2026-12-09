@@ -1,7 +1,8 @@
-import { recordExpense, recordSale, recordStockIn } from "./db.js";
-import { closeModal, openModal, openScannerModal } from "./modals.js?v=9";
+import { buildTransactionsCsv, isSellingPriceValid } from "./analytics.js?v=11";
+import { recordExpense, recordSale, recordStockIn, removeTransaction } from "./db.js?v=11";
+import { closeModal, openConfirmModal, openModal, openScannerModal } from "./modals.js?v=11";
 import { paginateItems, renderPagination } from "./pagination.js";
-import { state } from "./state.js";
+import { state } from "./state.js?v=11";
 import {
   $,
   capitalize,
@@ -26,6 +27,7 @@ const elements = {
   txPagination: $("tx-pagination"),
   txSearch: $("tx-search"),
   txSearchBtn: $("tx-search-btn"),
+  exportTxBtn: $("export-tx-btn"),
   filterPillsWrap: document.querySelector(".filter-pills"),
   saleForm: $("sale-form"),
   saleSubmit: $("sale-submit-btn"),
@@ -251,6 +253,15 @@ function setupStockModal(prefix, { dbAction, priceLabel, successMessage, errorFa
         const productId = requireNonEmptyString(m.product.value, "Product", 128);
         const quantity = parsePositiveNumber(m.qty.value, "Quantity");
         const unitPrice = parseNonNegativeNumber(m.unitPrice.value, priceLabel);
+        if (prefix === "sale") {
+          const selectedProduct = state.products.find((p) => p.id === productId);
+          const costPrice = Number(selectedProduct?.costPrice) || 0;
+          if (!isSellingPriceValid(costPrice, unitPrice)) {
+            throw new Error(
+              `Selling price (${formatMoney(unitPrice)}) cannot be lower than cost price (${formatMoney(costPrice)}).`
+            );
+          }
+        }
         await dbAction(state.user.uid, {
           productId,
           quantity,
@@ -276,15 +287,9 @@ function syncExpenseOtherField() {
   if (!isOther) elements.expenseOther.value = "";
 }
 
-export function renderTransactions() {
-  if (state.transactionsLoading) {
-    elements.txTbody.innerHTML = `<tr><td colspan="6" class="empty-cell">Loading transactions...</td></tr>`;
-    elements.txPagination.classList.add("hidden");
-    return;
-  }
-
+function getFilteredTransactions() {
   const search = elements.txSearch.value.trim().slice(0, 100).toLowerCase();
-  const filtered = state.transactions.filter((tx) => {
+  return state.transactions.filter((tx) => {
     if (state.txFilter !== "all" && tx.type !== state.txFilter) return false;
     if (!search) return true;
     return (
@@ -294,6 +299,68 @@ export function renderTransactions() {
       (tx.note || "").toLowerCase().includes(search)
     );
   });
+}
+
+function exportTransactionsToCsv() {
+  const rows = getFilteredTransactions();
+  if (rows.length === 0) {
+    showToast("No transactions to export.", true);
+    return;
+  }
+  const csv = buildTransactionsCsv(rows, (ts) => formatDateTime(ts));
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `stock-manager-ledger-${stamp}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  showToast(`Exported ${rows.length} ${rows.length === 1 ? "transaction" : "transactions"} to CSV.`);
+}
+
+function requestDeleteTransaction(txId) {
+  const tx = state.transactions.find((item) => item.id === txId);
+  if (!tx) return;
+  const typeLabel =
+    tx.type === "sale" ? "Sale" : tx.type === "stock_in" ? "Stock In" : "Expense";
+  const label =
+    tx.type === "expense" ? capitalize(tx.expenseCategory || "other") : tx.productName || "Product";
+  const stockNote =
+    tx.type === "sale"
+      ? ` Deleting this sale will restore ${tx.quantity} unit(s) back to stock if the product still exists.`
+      : tx.type === "stock_in"
+        ? ` Deleting this stock-in will deduct ${tx.quantity} unit(s) from stock if the product still exists.`
+        : "";
+
+  openConfirmModal({
+    title: "Delete Transaction? (Step 1 of 2)",
+    message: `You are about to delete ${typeLabel}: "${label}" (${formatMoney(tx.totalAmount)}).${stockNote}`,
+    confirmLabel: "Continue",
+    cancelLabel: "Cancel",
+    doubleConfirm: {
+      title: "Final Confirmation (Step 2 of 2)",
+      message: `Confirm permanent deletion of ${typeLabel} "${label}" (${formatMoney(tx.totalAmount)}) from the shared store ledger.`,
+      checkLabel: "I understand this transaction will be permanently deleted.",
+      confirmLabel: "Permanently Delete"
+    },
+    onConfirm: async () => {
+      await removeTransaction(tx.id);
+      showToast("Transaction deleted.");
+    }
+  });
+}
+
+export function renderTransactions() {
+  if (state.transactionsLoading) {
+    elements.txTbody.innerHTML = `<tr class="tx-empty-row"><td colspan="7" class="empty-cell">Loading transactions...</td></tr>`;
+    elements.txPagination.classList.add("hidden");
+    return;
+  }
+
+  const filtered = getFilteredTransactions();
 
   const paged = paginateItems(filtered, state.txPage, state.txPageSize);
   state.txPage = renderPagination({
@@ -316,10 +383,11 @@ export function renderTransactions() {
     const msg = state.transactions.length === 0
       ? "No transactions recorded yet."
       : "No transactions match your filter.";
-    elements.txTbody.innerHTML = `<tr><td colspan="6" class="empty-cell">${msg}</td></tr>`;
+    elements.txTbody.innerHTML = `<tr class="tx-empty-row"><td colspan="7" class="empty-cell">${msg}</td></tr>`;
     return;
   }
 
+  const productIdSet = new Set(state.products.map((p) => p.id));
   elements.txTbody.innerHTML = paged.pageItems
     .map((tx) => {
       let typeBadge = `<span class="badge badge-info">Stock In</span>`;
@@ -332,19 +400,37 @@ export function renderTransactions() {
           : `<strong>${escapeHtml(tx.productName || "Product")}</strong>`;
 
       const qtyCol = tx.type === "expense" ? "—" : `${tx.quantity} × ${formatMoney(tx.unitPrice)}`;
+      const qtyClass = tx.type === "expense" ? "num tx-cell-qty tx-qty-empty" : "num tx-cell-qty";
       const partyParts = [formatPayment(tx.paymentMethod), tx.partyName].filter(Boolean);
+      const canOpenProduct = tx.type !== "expense" && tx.productId && productIdSet.has(tx.productId);
+      const rowAttrs = canOpenProduct
+        ? `class="tx-row clickable-row" data-product-id="${escapeHtml(tx.productId)}"`
+        : `class="tx-row"`;
 
       return `
-      <tr>
-        <td>${formatDateTime(tx.occurredAt)}</td>
-        <td>${typeBadge}</td>
-        <td>
+      <tr ${rowAttrs}>
+        <td class="tx-cell-date">${formatDateTime(tx.occurredAt)}</td>
+        <td class="tx-cell-type">${typeBadge}</td>
+        <td class="tx-cell-item">
           ${itemCol}
           ${tx.note ? `<div class="list-item-sub">${escapeHtml(tx.note)}</div>` : ""}
         </td>
-        <td class="num">${escapeHtml(qtyCol)}</td>
-        <td>${escapeHtml(partyParts.join(" • "))}</td>
-        <td class="num"><strong>${formatMoney(tx.totalAmount)}</strong></td>
+        <td class="${qtyClass}">${escapeHtml(qtyCol)}</td>
+        <td class="tx-cell-party">${escapeHtml(partyParts.join(" • "))}</td>
+        <td class="num tx-cell-total"><strong>${formatMoney(tx.totalAmount)}</strong></td>
+        <td class="actions-col tx-cell-actions">
+          <div class="row-actions">
+            <button type="button" class="btn btn-ghost btn-xs icon-btn danger" data-delete-tx-id="${escapeHtml(tx.id)}" aria-label="Delete transaction" title="Delete transaction">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                <path d="M10 11v6"></path>
+                <path d="M14 11v6"></path>
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+              </svg>
+            </button>
+          </div>
+        </td>
       </tr>`;
     })
     .join("");
@@ -436,5 +522,17 @@ export function initTransactions() {
     state.txPage = 1;
     renderTransactions();
     elements.txSearch.focus();
+  });
+
+  if (elements.exportTxBtn) {
+    elements.exportTxBtn.addEventListener("click", exportTransactionsToCsv);
+  }
+
+  elements.txTbody.addEventListener("click", (e) => {
+    const delTxBtn = e.target.closest("[data-delete-tx-id]");
+    if (delTxBtn) {
+      e.stopPropagation();
+      requestDeleteTransaction(delTxBtn.dataset.deleteTxId);
+    }
   });
 }
