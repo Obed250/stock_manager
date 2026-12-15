@@ -35,8 +35,8 @@ service cloud.firestore {
     //   - sellingPrice: number (required, >= 0)
     //   - currentStock: number (required, >= 0)
     //   - lowStockThreshold: number (required, >= 0)
-    //   - imageUrl: string (optional/nullable, 0..1000 chars or null/absent)
-    //   - thumbUrl: string (optional/nullable, 0..1000 chars or null/absent)
+    //   - imageUrl: string (optional/nullable, 0..2048 chars or null/absent)
+    //   - thumbUrl: string (optional/nullable, 0..2048 chars or null/absent)
     //   - createdAt: timestamp (required, immutable)
     //   - updatedAt: timestamp (required)
     //
@@ -165,8 +165,8 @@ service cloud.firestore {
              isNonNegativeNumber(data.sellingPrice) &&
              isNonNegativeNumber(data.currentStock) &&
              isNonNegativeNumber(data.lowStockThreshold) &&
-             isValidNullableString(data, 'imageUrl', 0, 1000) &&
-             isValidNullableString(data, 'thumbUrl', 0, 1000) &&
+             isValidNullableString(data, 'imageUrl', 0, 2048) &&
+             isValidNullableString(data, 'thumbUrl', 0, 2048) &&
              data.createdAt is timestamp &&
              data.updatedAt is timestamp;
     }
