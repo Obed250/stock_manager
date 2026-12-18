@@ -1,6 +1,7 @@
 import { buildTransactionsCsv, isSellingPriceValid } from "./analytics.js?v=11";
 import { recordExpense, recordSale, recordStockIn, removeTransaction } from "./db.js?v=11";
 import { closeModal, openConfirmModal, openModal, openScannerModal } from "./modals.js?v=11";
+import { markContentRevealed, renderTxTableSkeletons, swapButtonState } from "./motion.js";
 import { paginateItems, renderPagination } from "./pagination.js";
 import { state } from "./state.js?v=11";
 import {
@@ -318,6 +319,7 @@ function exportTransactionsToCsv() {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+  swapButtonState(elements.exportTxBtn, "Exported!");
   showToast(`Exported ${rows.length} ${rows.length === 1 ? "transaction" : "transactions"} to CSV.`);
 }
 
@@ -354,8 +356,9 @@ function requestDeleteTransaction(txId) {
 }
 
 export function renderTransactions() {
+  const wasSkel = Boolean(elements.txTbody.querySelector(".hc-skel-tr"));
   if (state.transactionsLoading) {
-    elements.txTbody.innerHTML = `<tr class="tx-empty-row"><td colspan="7" class="empty-cell">Loading transactions...</td></tr>`;
+    elements.txTbody.innerHTML = renderTxTableSkeletons(5);
     elements.txPagination.classList.add("hidden");
     return;
   }
@@ -384,6 +387,7 @@ export function renderTransactions() {
       ? "No transactions recorded yet."
       : "No transactions match your filter.";
     elements.txTbody.innerHTML = `<tr class="tx-empty-row"><td colspan="7" class="empty-cell">${msg}</td></tr>`;
+    markContentRevealed(elements.txTbody, wasSkel);
     return;
   }
 
@@ -434,6 +438,7 @@ export function renderTransactions() {
       </tr>`;
     })
     .join("");
+  markContentRevealed(elements.txTbody, wasSkel);
 }
 
 export function initTransactions() {

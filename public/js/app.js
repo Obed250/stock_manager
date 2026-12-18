@@ -3,6 +3,7 @@ import { initCustomSelects } from "./custom-select.js";
 import { initDashboard, renderDashboard } from "./dashboard.js?v=11";
 import { subscribeCategories, subscribeProducts, subscribeTransactions } from "./db.js?v=11";
 import { closeAllModals, hasUnsavedChanges, initModals } from "./modals.js?v=11";
+import { initCardTilt, initSearchDissolveClear, renderListSkeletons, triggerErrorShake } from "./motion.js";
 import {
   deriveConnectionState,
   getConnectionFeedback,
@@ -138,10 +139,10 @@ function isWaitingForSync() {
   );
 }
 
-function shouldKeepLoaderVisible() {
+function shouldKeepBootSkeleton() {
   if (!authResolved) return true;
   if (!state.user) return false;
-  return !hasCachedData && !productsSynced && !transactionsSynced;
+  return !hasCachedData && (!productsSynced || !transactionsSynced);
 }
 
 function armLoadTimers() {
@@ -177,18 +178,22 @@ function refreshNetworkUI() {
     stalled
   });
 
-  const showLoader = shouldKeepLoaderVisible();
+  const keepSkeleton = shouldKeepBootSkeleton();
+  if (elements.appShell && !elements.appShell.classList.contains("hidden")) {
+    elements.appShell.classList.toggle("is-boot-skeleton", keepSkeleton);
+  }
+
+  const showBootNotice = !authResolved && (status === "offline" || status === "slow" || status === "error");
   if (elements.appLoader) {
-    elements.appLoader.classList.toggle("hidden", !showLoader);
-    if (showLoader) {
+    elements.appLoader.classList.toggle("hidden", !showBootNotice);
+    if (showBootNotice) {
       elements.appLoader.dataset.state = status === "slow" && stalled ? "stalled" : status;
       if (elements.appLoaderTitle) elements.appLoaderTitle.textContent = feedback.loaderTitle;
       if (elements.appLoaderMessage) elements.appLoaderMessage.textContent = feedback.loaderMessage;
       if (elements.appLoaderBadge) {
-        const showBadge = status === "offline" || status === "slow" || status === "error";
         elements.appLoaderBadge.textContent =
           status === "slow" ? "Slow Network" : status === "offline" ? "Offline" : "Connection Issue";
-        elements.appLoaderBadge.classList.toggle("hidden", !showBadge);
+        elements.appLoaderBadge.classList.remove("hidden");
       }
       if (elements.appLoaderRetry) {
         elements.appLoaderRetry.classList.toggle("hidden", !feedback.showRetry);
@@ -202,13 +207,13 @@ function refreshNetworkUI() {
   }
 
   if (elements.appSyncBar) {
-    const showTopBar = !showLoader && Boolean(state.user) && loading && online && !syncError;
+    const showTopBar = Boolean(state.user) && loading && online && !syncError;
     elements.appSyncBar.classList.toggle("hidden", !showTopBar);
   }
 
   if (elements.networkBanner) {
     const showBanner =
-      !showLoader && Boolean(state.user) && (status === "offline" || status === "slow" || status === "error");
+      authResolved && Boolean(state.user) && (status === "offline" || status === "slow" || status === "error");
     elements.networkBanner.classList.toggle("hidden", !showBanner);
     elements.networkBanner.classList.toggle("is-offline", status === "offline");
     elements.networkBanner.classList.toggle("is-slow", status === "slow");
@@ -462,6 +467,7 @@ subscribeAuth((user) => {
     elements.authPassword.value = "";
     elements.authScreen.classList.remove("hidden");
     elements.appShell.classList.add("hidden");
+    elements.appShell.classList.remove("is-boot-skeleton");
     refreshNetworkUI();
     return;
   }
@@ -476,10 +482,8 @@ subscribeAuth((user) => {
   elements.authScreen.classList.add("hidden");
   elements.userDisplay.textContent = user.email || user.displayName || "Signed in";
   hasCachedData = hydrateFromCache();
-  if (hasCachedData) {
-    elements.appShell.classList.remove("hidden");
-  } else {
-    elements.appShell.classList.add("hidden");
+  elements.appShell.classList.remove("hidden");
+  if (!hasCachedData) {
     setLoading(true, true, true);
   }
   const saved = getLastView();
@@ -489,7 +493,7 @@ subscribeAuth((user) => {
       renderProductDetail(switchView);
     }
     switchView(saved.viewName);
-  } else if (hasCachedData) {
+  } else {
     requestAnimationFrame(() => updateNavIndicators(false));
   }
 
@@ -535,6 +539,18 @@ initModals();
 initDashboard();
 initProducts();
 initTransactions();
+initCardTilt(".kpi-card");
+initSearchDissolveClear();
+
+// If boot-guard pre-activated the real shell on refresh, populate exact per-page skeletons right away
+if (elements.appShell?.classList.contains("is-boot-skeleton")) {
+  renderDashboard();
+  renderProducts();
+  renderTransactions();
+  const detailHist = $("detail-history-list");
+  if (detailHist) detailHist.innerHTML = renderListSkeletons(4);
+  requestAnimationFrame(() => updateNavIndicators(false));
+}
 
 // Auth listeners
 elements.authForm.addEventListener("submit", async (e) => {
@@ -557,6 +573,7 @@ elements.authForm.addEventListener("submit", async (e) => {
         "Sign-in failed. Please contact the admin for support."
       );
       elements.authError.classList.remove("hidden");
+      triggerErrorShake(elements.authForm.closest(".auth-card"));
     }
   });
 });
@@ -579,6 +596,7 @@ elements.googleBtn.addEventListener("click", async () => {
         "Google sign-in failed. Please contact the admin for support."
       );
       elements.authError.classList.remove("hidden");
+      triggerErrorShake(elements.authForm.closest(".auth-card"));
     }
   });
 });

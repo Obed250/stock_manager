@@ -4,6 +4,7 @@ import {
   summarizeCategories,
   summarizePeriod
 } from "./analytics.js?v=11";
+import { markContentRevealed, popNumberChange, renderListSkeletons } from "./motion.js";
 import { paginateItems, renderPagination } from "./pagination.js";
 import { state } from "./state.js?v=11";
 import {
@@ -211,15 +212,15 @@ export function renderDashboard() {
 
   elements.overviewSubtitle.textContent = `Performance for ${periodLabel} & current stock health`;
 
-  elements.kpiSales.textContent = formatMoney(cur.salesTotal);
+  popNumberChange(elements.kpiSales, formatMoney(cur.salesTotal));
   elements.kpiSalesSub.textContent = `${cur.salesCount} sale${cur.salesCount === 1 ? "" : "s"} (${periodLabel})`;
   formatTrendPill(elements.trendSales, cur.salesTotal, prev.salesTotal, false);
 
-  elements.kpiExpenses.textContent = formatMoney(cur.expensesTotal);
+  popNumberChange(elements.kpiExpenses, formatMoney(cur.expensesTotal));
   elements.kpiExpensesSub.textContent = `${cur.expensesCount} expense${cur.expensesCount === 1 ? "" : "s"} (${periodLabel})`;
   formatTrendPill(elements.trendExpenses, cur.expensesTotal, prev.expensesTotal, true);
 
-  elements.kpiProfit.textContent = formatMoney(cur.netProfit);
+  popNumberChange(elements.kpiProfit, formatMoney(cur.netProfit));
   elements.kpiProfit.classList.toggle("positive", cur.netProfit > 0);
   elements.kpiProfit.classList.toggle("negative", cur.netProfit < 0);
   elements.kpiProfitSub.textContent = `Gross ${formatMoney(cur.grossProfit)} − Exp ${formatMoney(cur.expensesTotal)}`;
@@ -232,7 +233,7 @@ export function renderDashboard() {
     0
   );
 
-  elements.kpiLowStock.textContent = String(lowStockCategories.length);
+  popNumberChange(elements.kpiLowStock, String(lowStockCategories.length));
   elements.kpiInventoryVal.textContent = `On-hand stock value: ${formatMoney(inventoryValue)}`;
   if (lowStockCategories.length > 0) {
     elements.trendStock.textContent = "Attention";
@@ -248,12 +249,14 @@ export function renderDashboard() {
     : Math.max(0, Math.round(((totalCategories - lowStockCategories.length) / totalCategories) * 100));
   elements.stockHealthFill.style.width = `${healthyPct}%`;
   elements.stockHealthFill.style.background = lowStockCategories.length > 0 ? "var(--warn)" : "var(--success)";
-  elements.lowStockBadge.textContent = String(lowStockCategories.length);
+  popNumberChange(elements.lowStockBadge, String(lowStockCategories.length));
 
+  const lowStockWasSkel = Boolean(elements.lowStockList.querySelector(".hc-skel-item"));
   if (state.productsLoading) {
-    elements.lowStockList.innerHTML = `<p class="empty-state">Loading stock levels...</p>`;
+    elements.lowStockList.innerHTML = renderListSkeletons(3, { withButton: true });
   } else if (lowStockCategories.length === 0) {
     elements.lowStockList.innerHTML = `<p class="empty-state">All categories are well stocked.</p>`;
+    markContentRevealed(elements.lowStockList, lowStockWasSkel);
   } else {
     elements.lowStockList.innerHTML = lowStockCategories
       .map(
@@ -267,10 +270,12 @@ export function renderDashboard() {
       </div>`
       )
       .join("");
+    markContentRevealed(elements.lowStockList, lowStockWasSkel);
   }
 
+  const recentTxWasSkel = Boolean(elements.recentTxList.querySelector(".hc-skel-item"));
   if (state.transactionsLoading) {
-    elements.recentTxList.innerHTML = `<p class="empty-state">Loading recent transactions...</p>`;
+    elements.recentTxList.innerHTML = renderListSkeletons(4);
     elements.recentTxPagination.classList.add("hidden");
   } else {
     const paged = paginateItems(state.transactions, state.recentTxPage, state.recentTxPageSize);
@@ -292,6 +297,7 @@ export function renderDashboard() {
 
     if (paged.pageItems.length === 0) {
       elements.recentTxList.innerHTML = `<p class="empty-state">No transactions recorded yet.</p>`;
+      markContentRevealed(elements.recentTxList, recentTxWasSkel);
     } else {
       const productIdSet = new Set(state.products.map((p) => p.id));
       elements.recentTxList.innerHTML = paged.pageItems
@@ -322,6 +328,7 @@ export function renderDashboard() {
           </div>`;
         })
         .join("");
+      markContentRevealed(elements.recentTxList, recentTxWasSkel);
     }
   }
 

@@ -1,20 +1,67 @@
-/* Pre-module boot watchdog: gives instant offline / slow-network feedback even before Firebase SDK loads. */
+/* Pre-module boot watchdog & instant view-matched skeleton shell activator. */
 (function initBootGuard() {
   const SLOW_MS = 4500;
   const STALL_MS = 12000;
+  const SESSION_KEY = "stock_manager_session_start";
+  const LAST_VIEW_KEY = "stock_manager_last_view";
+  const SESSION_MAX_MS = 6 * 60 * 60 * 1000;
 
+  const appShell = document.getElementById("app-shell");
+  const authScreen = document.getElementById("auth-screen");
   const loader = document.getElementById("app-loader");
-  if (!loader) return;
-
   const titleEl = document.getElementById("app-loader-title");
   const msgEl = document.getElementById("app-loader-message");
   const badgeEl = document.getElementById("app-loader-badge");
   const retryBtn = document.getElementById("app-loader-retry");
 
+  // Restore exact last view inside the REAL #app-shell with in-place skeleton masks on refresh
+  function hasActiveLocalSession() {
+    try {
+      const start = Number(localStorage.getItem(SESSION_KEY));
+      return Number.isFinite(start) && start > 0 && Date.now() - start < SESSION_MAX_MS;
+    } catch {
+      return false;
+    }
+  }
+
+  function getSavedViewName() {
+    try {
+      const raw = sessionStorage.getItem(LAST_VIEW_KEY);
+      if (!raw) return "dashboard";
+      const parsed = JSON.parse(raw);
+      const allowed = ["dashboard", "products", "transactions", "product-detail"];
+      return parsed && allowed.indexOf(parsed.viewName) !== -1 ? parsed.viewName : "dashboard";
+    } catch {
+      return "dashboard";
+    }
+  }
+
+  if (hasActiveLocalSession() && appShell) {
+    const viewName = getSavedViewName();
+    const navTarget = viewName === "product-detail" ? "products" : viewName;
+    document.querySelectorAll(".view").forEach((el) => {
+      el.classList.toggle("active", el.id === `view-${viewName}`);
+    });
+    document.querySelectorAll(".nav-tab, .bottom-nav-btn[data-view]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === navTarget);
+    });
+    const fabAdd = document.getElementById("fab-add-product");
+    const fabHome = document.getElementById("fab-home-wrap");
+    if (fabAdd) fabAdd.classList.toggle("hidden", viewName !== "products");
+    if (fabHome) fabHome.classList.toggle("hidden", viewName !== "dashboard");
+
+    appShell.classList.remove("hidden");
+    appShell.classList.add("is-boot-skeleton");
+    if (authScreen) authScreen.classList.add("hidden");
+  } else if (authScreen) {
+    authScreen.classList.remove("hidden");
+  }
+
   function setBootState(mode) {
-    if (window.__stockManagerBooted || loader.classList.contains("hidden")) return;
+    if (!loader || window.__stockManagerBooted) return;
     loader.dataset.state = mode;
     if (mode === "offline") {
+      loader.classList.remove("hidden");
       if (titleEl) titleEl.textContent = "You're Offline";
       if (msgEl) {
         msgEl.textContent =
@@ -28,10 +75,11 @@
       return;
     }
     if (mode === "slow") {
+      loader.classList.remove("hidden");
       if (titleEl) titleEl.textContent = "Taking Longer Than Usual";
       if (msgEl) {
         msgEl.textContent =
-          "Still loading Stock Manager — your internet connection seems slow right now.";
+          "Still restoring your session — your internet connection seems slow right now.";
       }
       if (badgeEl) {
         badgeEl.textContent = "Slow Network";
@@ -41,6 +89,7 @@
       return;
     }
     if (mode === "stalled") {
+      loader.classList.remove("hidden");
       if (titleEl) titleEl.textContent = "Connection Very Slow";
       if (msgEl) {
         msgEl.textContent =
@@ -53,8 +102,7 @@
       if (retryBtn) retryBtn.classList.remove("hidden");
       return;
     }
-    if (titleEl) titleEl.textContent = "Stock Manager";
-    if (msgEl) msgEl.textContent = "Loading your store…";
+    loader.classList.add("hidden");
     if (badgeEl) badgeEl.classList.add("hidden");
     if (retryBtn) retryBtn.classList.add("hidden");
   }
@@ -78,7 +126,7 @@
   });
 
   window.addEventListener("online", () => {
-    if (!window.__stockManagerBooted && !loader.classList.contains("hidden")) {
+    if (!window.__stockManagerBooted) {
       setBootState("loading");
       window.location.reload();
     }

@@ -15,6 +15,12 @@ import {
   updateProductImages
 } from "./db.js?v=11";
 import { closeModal, openConfirmModal, openDeleteConfirm, openImageModal, openModal, openScannerModal } from "./modals.js?v=11";
+import {
+  markContentRevealed,
+  popNumberChange,
+  renderCategoryPillSkeletons,
+  renderProductTableSkeletons
+} from "./motion.js";
 import { paginateItems, renderPagination } from "./pagination.js";
 import { state } from "./state.js?v=11";
 import { deleteProductImages, uploadProductImages } from "./storage.js?v=11";
@@ -199,6 +205,11 @@ export function syncCategorySelect(preferredValue = null) {
 
 function renderCategoryBar() {
   if (!elements.categoryFilterPills) return;
+  const wasSkel = Boolean(elements.categoryFilterPills.querySelector(".hc-skel-cat-pill"));
+  if (state.productsLoading) {
+    elements.categoryFilterPills.innerHTML = renderCategoryPillSkeletons(4);
+    return;
+  }
   const summaries = getCategorySummaries();
   const uncategorizedCount = state.products.filter((p) => !normalizeCategoryName(p.category)).length;
   const totalInStock = state.products.filter((p) => (Number(p.currentStock) || 0) > 0).length;
@@ -239,6 +250,7 @@ function renderCategoryBar() {
   }
 
   elements.categoryFilterPills.innerHTML = pills.join("");
+  markContentRevealed(elements.categoryFilterPills, wasSkel);
 }
 
 export function renderCategoryManager() {
@@ -457,9 +469,10 @@ export function renderProducts() {
   renderCategoryBar();
   renderCategoryManager();
 
+  const wasSkel = Boolean(elements.productsTbody.querySelector(".hc-skel-tr"));
   if (state.productsLoading) {
     elements.productsCount.textContent = "0";
-    elements.productsTbody.innerHTML = `<tr><td colspan="6" class="empty-cell">Loading products...</td></tr>`;
+    elements.productsTbody.innerHTML = renderProductTableSkeletons(5);
     elements.productsPagination.classList.add("hidden");
     return;
   }
@@ -482,7 +495,7 @@ export function renderProducts() {
     );
   });
 
-  elements.productsCount.textContent = String(filtered.length);
+  popNumberChange(elements.productsCount, String(filtered.length));
   const paged = paginateItems(filtered, state.productsPage, state.productsPageSize);
   state.productsPage = renderPagination({
     containerEl: elements.productsPagination,
@@ -504,7 +517,8 @@ export function renderProducts() {
     const emptyMsg = state.products.length === 0
       ? "No products registered yet."
       : "No matching products found in this category.";
-    elements.productsTbody.innerHTML = `<tr><td colspan="6" class="empty-cell">${emptyMsg}</td></tr>`;
+    elements.productsTbody.innerHTML = `<tr class="prod-empty-row"><td colspan="6" class="empty-cell">${emptyMsg}</td></tr>`;
+    markContentRevealed(elements.productsTbody, wasSkel);
     return;
   }
 
@@ -518,24 +532,24 @@ export function renderProducts() {
       const threshold = catSummary ? catSummary.lowStockThreshold : Number(p.lowStockThreshold) || 3;
       const badge = getProductStatusBadge(itemStock, categoryStock, threshold);
       const catHtml = catName ? `<span class="category-tag">${escapeHtml(catName)}</span>` : "";
-      const skuHtml = p.sku ? `<span>${escapeHtml(p.sku)}</span>` : "";
+      const skuHtml = p.sku ? `<span class="prod-sku-text">${escapeHtml(p.sku)}</span>` : "";
       const subParts = [catHtml, skuHtml].filter(Boolean).join(" ");
       return `
-      <tr class="clickable-row" data-product-id="${escapeHtml(p.id)}">
-        <td>
+      <tr class="prod-row clickable-row" data-product-id="${escapeHtml(p.id)}">
+        <td class="prod-cell-main">
           <div class="prod-cell">
             ${renderThumbHtml(p)}
-            <div>
+            <div class="prod-cell-info">
               <strong>${escapeHtml(p.name)}</strong>
-              ${subParts ? `<div class="list-item-sub">${subParts}</div>` : ""}
+              ${subParts ? `<div class="list-item-sub prod-sub-meta">${subParts}</div>` : ""}
             </div>
           </div>
         </td>
-        <td class="num">${formatMoney(p.costPrice)}</td>
-        <td class="num">${formatMoney(p.sellingPrice)}</td>
-        <td class="num"><strong>${categoryStock}</strong> ${escapeHtml(unit)}</td>
-        <td>${badge}</td>
-        <td class="actions-col">
+        <td class="num prod-cell-cost" data-label="Cost">${formatMoney(p.costPrice)}</td>
+        <td class="num prod-cell-price" data-label="Price">${formatMoney(p.sellingPrice)}</td>
+        <td class="num prod-cell-stock" data-label="Stock"><strong>${categoryStock}</strong> ${escapeHtml(unit)}</td>
+        <td class="prod-cell-status">${badge}</td>
+        <td class="actions-col prod-cell-actions">
           <div class="row-actions">
             <button type="button" class="btn btn-outline btn-xs" data-sell-id="${escapeHtml(p.id)}">Sell</button>
             <button type="button" class="btn btn-outline btn-xs" data-restock-id="${escapeHtml(p.id)}">+Stock</button>
@@ -559,6 +573,7 @@ export function renderProducts() {
       </tr>`;
     })
     .join("");
+  markContentRevealed(elements.productsTbody, wasSkel);
 }
 
 export function requestDeleteProduct(productId) {

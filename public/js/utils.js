@@ -1,3 +1,5 @@
+import { prefersReducedMotion, triggerErrorShake } from "./motion.js";
+
 export const $ = (id) => document.getElementById(id);
 
 export function escapeHtml(str) {
@@ -81,16 +83,34 @@ export function requireNonEmptyString(value, label, maxLen = 120) {
 }
 
 let toastTimer = null;
+let toastHideTimer = null;
 
 export function showToast(message, isError = false) {
   const toast = $("toast");
   if (!toast) return;
-  toast.textContent = message;
-  toast.className = isError ? "toast error" : "toast";
   clearTimeout(toastTimer);
+  clearTimeout(toastHideTimer);
+
+  const iconSvg = isError
+    ? `<span class="toast-icon" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="7" x2="12" y2="13"></line><circle cx="12" cy="17" r="1"></circle></svg></span>`
+    : `<span class="toast-icon" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline class="toast-check-path" points="20 6 9 17 4 12"></polyline></svg></span>`;
+
+  toast.className = "toast hidden";
+  toast.innerHTML = `${iconSvg}<span>${escapeHtml(message)}</span>`;
+  void toast.offsetWidth;
+  toast.className = isError ? "toast error" : "toast";
+
   toastTimer = setTimeout(() => {
-    toast.classList.add("hidden");
-  }, 3500);
+    if (prefersReducedMotion()) {
+      toast.classList.add("hidden");
+      return;
+    }
+    toast.classList.add("toast-closing");
+    toastHideTimer = setTimeout(() => {
+      toast.classList.add("hidden");
+      toast.classList.remove("toast-closing");
+    }, 220);
+  }, 3400);
 }
 
 const FIREBASE_ERROR_MAP = {
@@ -134,6 +154,10 @@ export function getFriendlyError(err, fallback = "Something went wrong. Please t
 export function notifyError(context, err, fallback) {
   console.error(`${context}:`, err);
   showToast(getFriendlyError(err, fallback), true);
+  if (typeof document !== "undefined") {
+    const activeModalCard = document.querySelector(".modal-backdrop:not(.hidden) .modal-card");
+    if (activeModalCard) triggerErrorShake(activeModalCard);
+  }
 }
 
 export async function setSubmitting(formEl, submitBtn, asyncFn) {

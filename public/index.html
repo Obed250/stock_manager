@@ -22,25 +22,6 @@
     <span class="orb orb-blue"></span>
   </div>
 
-  <!-- App Boot & Loading Screen (visible immediately before Firebase Auth/data resolves) -->
-  <div id="app-loader" class="app-loader" data-state="loading" role="status" aria-live="polite">
-    <div class="app-loader-card glass-surface">
-      <div class="app-loader-brand-wrap">
-        <span class="app-loader-ring" aria-hidden="true"></span>
-        <div class="brand-mark">SM</div>
-      </div>
-      <span id="app-loader-badge" class="app-loader-badge hidden"></span>
-      <h2 id="app-loader-title" class="app-loader-title">Stock Manager</h2>
-      <p id="app-loader-message" class="app-loader-message">Loading your store…</p>
-      <div class="app-loader-bar" aria-hidden="true">
-        <span class="app-loader-bar-fill"></span>
-      </div>
-      <button type="button" id="app-loader-retry" class="btn btn-primary btn-sm app-loader-retry hidden">
-        Retry Connection
-      </button>
-    </div>
-  </div>
-
   <!-- Auth Screen -->
   <div id="auth-screen" class="auth-wrapper hidden">
     <div class="auth-card">
@@ -115,6 +96,18 @@
     </header>
 
     <main class="container">
+      <!-- Non-blocking Boot / Offline / Slow-Network Status Bar (shown only if offline or stalled before auth resolves) -->
+      <div id="app-loader" class="app-loader-inline glass-surface hidden" data-state="loading" role="status" aria-live="polite">
+        <div class="app-loader-notice-copy">
+          <span id="app-loader-badge" class="app-loader-badge hidden"></span>
+          <strong id="app-loader-title" class="app-loader-title">Stock Manager</strong>
+          <span id="app-loader-message" class="app-loader-message">Restoring your session…</span>
+        </div>
+        <button type="button" id="app-loader-retry" class="btn btn-primary btn-xs app-loader-retry hidden">
+          Retry Connection
+        </button>
+      </div>
+
       <!-- Network & Slow-Connection Fallback Banner -->
       <div id="network-banner" class="network-banner hidden" role="status" aria-live="polite">
         <span class="network-banner-icon" aria-hidden="true">
@@ -243,7 +236,7 @@
 
         <section class="panel table-panel">
           <div class="table-wrap">
-            <table>
+            <table class="products-table">
               <thead>
                 <tr>
                   <th>Product</th>
@@ -255,7 +248,7 @@
                 </tr>
               </thead>
               <tbody id="products-tbody">
-                <tr><td colspan="6" class="empty-cell">No products registered yet.</td></tr>
+                <tr class="prod-empty-row"><td colspan="6" class="empty-cell">No products registered yet.</td></tr>
               </tbody>
             </table>
           </div>
@@ -808,6 +801,9 @@
       <p id="confirm-message" class="muted"></p>
       <label id="confirm-double-wrap" class="confirm-double-check hidden">
         <input type="checkbox" id="confirm-double-check" />
+        <span class="hc-check-box" aria-hidden="true">
+          <svg viewBox="0 0 16 16"><path d="M3.5 8.5L6.5 11.5L12.5 4.5"></path></svg>
+        </span>
         <span id="confirm-double-label">I understand this cannot be undone.</span>
       </label>
       <div class="modal-actions">
