@@ -3,10 +3,10 @@ import {
   getTxMetricValue,
   summarizeCategories,
   summarizePeriod
-} from "./analytics.js?v=11";
+} from "./analytics.js?v=12";
 import { markContentRevealed, popNumberChange, renderListSkeletons } from "./motion.js";
 import { paginateItems, renderPagination } from "./pagination.js";
-import { state } from "./state.js?v=11";
+import { state } from "./state.js?v=12";
 import {
   $,
   capitalize,
@@ -101,7 +101,7 @@ function renderCardSparkline(el, metric, nowMs, windowMs, color) {
   const measured = sparkWidthCache.get(el.id) || el.clientWidth;
   if (!measured || measured <= 0) return;
 
-  const W = Math.max(180, Math.round(measured));
+  const W = Math.max(110, Math.round(measured));
   const H = 64;
   const padX = 6;
   const padY = 8;

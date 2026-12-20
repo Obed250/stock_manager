@@ -1,15 +1,15 @@
 import { logOut, signInEmail, signInGoogle, subscribeAuth } from "./auth.js";
 import { initCustomSelects } from "./custom-select.js";
-import { initDashboard, renderDashboard } from "./dashboard.js?v=11";
-import { subscribeCategories, subscribeProducts, subscribeTransactions } from "./db.js?v=11";
-import { closeAllModals, hasUnsavedChanges, initModals } from "./modals.js?v=11";
+import { initDashboard, renderDashboard } from "./dashboard.js?v=12";
+import { subscribeCategories, subscribeProducts, subscribeTransactions } from "./db.js?v=12";
+import { closeAllModals, hasUnsavedChanges, initModals } from "./modals.js?v=12";
 import { initCardTilt, initSearchDissolveClear, renderListSkeletons, triggerErrorShake } from "./motion.js";
 import {
   deriveConnectionState,
   getConnectionFeedback,
   SLOW_LOAD_MS,
   STALL_LOAD_MS
-} from "./network.js?v=11";
+} from "./network.js?v=12";
 import {
   initProducts,
   openProductModal,
@@ -18,7 +18,7 @@ import {
   renderProducts,
   requestDeleteProduct,
   startEditProduct
-} from "./products.js?v=11";
+} from "./products.js?v=12";
 import {
   hydrateFromCache,
   onStateChange,
@@ -29,15 +29,15 @@ import {
   setProducts,
   setTransactions,
   state
-} from "./state.js?v=11";
+} from "./state.js?v=12";
 import {
   closeFabMenu,
   initTransactions,
   openActionModal,
   renderTransactions,
   syncTransactionProductSelects
-} from "./transactions.js?v=11";
-import { $, getFriendlyError, notifyError, setSubmitting, showToast } from "./utils.js";
+} from "./transactions.js?v=12";
+import { $, getActiveTaskCount, getFriendlyError, notifyError, setSubmitting, showToast } from "./utils.js";
 
 const SESSION_KEY = "stock_manager_session_start";
 const LAST_VIEW_KEY = "stock_manager_last_view";
@@ -207,7 +207,8 @@ function refreshNetworkUI() {
   }
 
   if (elements.appSyncBar) {
-    const showTopBar = Boolean(state.user) && loading && online && !syncError;
+    const hasBgTask = getActiveTaskCount() > 0;
+    const showTopBar = Boolean(state.user) && ((loading && online && !syncError) || hasBgTask);
     elements.appSyncBar.classList.toggle("hidden", !showTopBar);
   }
 
@@ -523,6 +524,8 @@ window.addEventListener("online", () => {
   refreshNetworkUI();
 });
 
+document.addEventListener("hc:tasks-change", () => refreshNetworkUI());
+
 if (elements.networkRetryBtn) {
   elements.networkRetryBtn.addEventListener("click", handleNetworkRetry);
 }
@@ -575,7 +578,7 @@ elements.authForm.addEventListener("submit", async (e) => {
       elements.authError.classList.remove("hidden");
       triggerErrorShake(elements.authForm.closest(".auth-card"));
     }
-  });
+  }, "Signing in…");
 });
 
 elements.googleBtn.addEventListener("click", async () => {
@@ -598,10 +601,12 @@ elements.googleBtn.addEventListener("click", async () => {
       elements.authError.classList.remove("hidden");
       triggerErrorShake(elements.authForm.closest(".auth-card"));
     }
-  });
+  }, "Connecting to Google…");
 });
 
-elements.signoutBtn.addEventListener("click", () => logOut());
+elements.signoutBtn.addEventListener("click", () => {
+  setSubmitting(null, elements.signoutBtn, () => logOut(), "Signing out…");
+});
 
 // Delegated navigation & product row actions
 document.addEventListener("click", (e) => {

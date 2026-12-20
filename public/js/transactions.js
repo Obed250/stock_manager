@@ -1,9 +1,9 @@
-import { buildTransactionsCsv, isSellingPriceValid } from "./analytics.js?v=11";
-import { recordExpense, recordSale, recordStockIn, removeTransaction } from "./db.js?v=11";
-import { closeModal, openConfirmModal, openModal, openScannerModal } from "./modals.js?v=11";
+import { buildTransactionsCsv, isSellingPriceValid } from "./analytics.js?v=12";
+import { recordExpense, recordSale, recordStockIn, removeTransaction } from "./db.js?v=12";
+import { closeModal, openConfirmModal, openModal, openScannerModal } from "./modals.js?v=12";
 import { markContentRevealed, renderTxTableSkeletons, swapButtonState } from "./motion.js";
 import { paginateItems, renderPagination } from "./pagination.js";
-import { state } from "./state.js?v=11";
+import { state } from "./state.js?v=12";
 import {
   $,
   capitalize,
@@ -219,7 +219,7 @@ function applyProductLookup(prefix, rawQuery, fromScanner = false) {
   }
 }
 
-function setupStockModal(prefix, { dbAction, priceLabel, successMessage, errorFallback }) {
+function setupStockModal(prefix, { dbAction, priceLabel, loadingLabel, successMessage, errorFallback }) {
   const m = getStockModalElements(prefix);
 
   m.product.addEventListener("change", () => {
@@ -277,7 +277,7 @@ function setupStockModal(prefix, { dbAction, priceLabel, successMessage, errorFa
       } catch (err) {
         notifyError(`${prefix} submit error`, err, errorFallback);
       }
-    });
+    }, loadingLabel);
   });
 }
 
@@ -348,6 +348,7 @@ function requestDeleteTransaction(txId) {
       checkLabel: "I understand this transaction will be permanently deleted.",
       confirmLabel: "Permanently Delete"
     },
+    loadingLabel: "Deleting entry…",
     onConfirm: async () => {
       await removeTransaction(tx.id);
       showToast("Transaction deleted.");
@@ -461,6 +462,7 @@ export function initTransactions() {
   setupStockModal("sale", {
     dbAction: recordSale,
     priceLabel: "Unit selling price",
+    loadingLabel: "Recording sale…",
     successMessage: "Sale recorded and stock updated.",
     errorFallback: "Could not record sale. Please try again."
   });
@@ -468,6 +470,7 @@ export function initTransactions() {
   setupStockModal("stockin", {
     dbAction: recordStockIn,
     priceLabel: "Unit cost price",
+    loadingLabel: "Recording stock-in…",
     successMessage: "Stock-in recorded and inventory updated.",
     errorFallback: "Could not record stock-in. Please try again."
   });
@@ -505,7 +508,7 @@ export function initTransactions() {
       } catch (err) {
         notifyError("Expense error", err, "Could not record expense. Please try again.");
       }
-    });
+    }, "Recording expense…");
   });
 
   elements.filterPillsWrap?.addEventListener("click", (e) => {

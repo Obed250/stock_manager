@@ -12,7 +12,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
-  <link rel="stylesheet" href="css/styles.css?v=11" />
+  <link rel="stylesheet" href="css/styles.css?v=12" />
 </head>
 <body>
   <!-- Fixed Ambient Mesh Background -->
@@ -26,7 +26,13 @@
   <div id="auth-screen" class="auth-wrapper hidden">
     <div class="auth-card">
       <div class="auth-header">
-        <div class="brand-mark">SM</div>
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2.8L20 7.4V16.6L12 21.2L4 16.6V7.4L12 2.8Z" fill="rgba(255,255,255,0.22)" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M4 7.4L12 12L20 7.4M12 12V21.2" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M8.5 5.4L15.8 9.6" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
         <h1>Stock Manager</h1>
         <p class="muted">Welcome back, sign in to continue.</p>
       </div>
@@ -66,7 +72,12 @@
     <header class="topbar">
       <div class="topbar-inner">
         <div class="topbar-brand">
-          <div class="brand-mark small">SM</div>
+          <div class="brand-mark small" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2.8L20 7.4V16.6L12 21.2L4 16.6V7.4L12 2.8Z" fill="rgba(255,255,255,0.24)" stroke="#ffffff" stroke-width="1.9" stroke-linejoin="round"/>
+              <path d="M4 7.4L12 12L20 7.4M12 12V21.2" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
           <div class="brand-text">
             <div class="brand-title-row">
               <span class="brand-title">Stock Manager</span>
@@ -143,7 +154,15 @@
         <div class="kpi-grid">
           <article class="kpi-card">
             <div class="kpi-top">
-              <span class="kpi-label">Sales</span>
+              <span class="kpi-label-wrap">
+                <span class="kpi-icon-chip chip-orange" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 17l6-6 4 4 8-8"></path>
+                    <path d="M15 7h6v6"></path>
+                  </svg>
+                </span>
+                <span class="kpi-label">Sales</span>
+              </span>
               <span class="trend-pill neutral" id="trend-sales">—</span>
             </div>
             <strong class="kpi-value" id="kpi-sales">0.00</strong>
@@ -152,7 +171,16 @@
           </article>
           <article class="kpi-card">
             <div class="kpi-top">
-              <span class="kpi-label">Expenses</span>
+              <span class="kpi-label-wrap">
+                <span class="kpi-icon-chip chip-slate" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="6" width="18" height="13" rx="3" fill="currentColor" fill-opacity="0.14"></rect>
+                    <path d="M16 12.5h.01"></path>
+                    <path d="M3 10h18"></path>
+                  </svg>
+                </span>
+                <span class="kpi-label">Expenses</span>
+              </span>
               <span class="trend-pill neutral" id="trend-expenses">—</span>
             </div>
             <strong class="kpi-value" id="kpi-expenses">0.00</strong>
@@ -161,7 +189,15 @@
           </article>
           <article class="kpi-card">
             <div class="kpi-top">
-              <span class="kpi-label">Net Profit</span>
+              <span class="kpi-label-wrap">
+                <span class="kpi-icon-chip chip-green" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.14"></circle>
+                    <path d="M8.5 12.2l2.3 2.3 4.7-4.9"></path>
+                  </svg>
+                </span>
+                <span class="kpi-label">Net Profit</span>
+              </span>
               <span class="trend-pill neutral" id="trend-profit">—</span>
             </div>
             <strong class="kpi-value" id="kpi-profit">0.00</strong>
@@ -170,7 +206,16 @@
           </article>
           <article class="kpi-card">
             <div class="kpi-top">
-              <span class="kpi-label">Low Stock Alerts</span>
+              <span class="kpi-label-wrap">
+                <span class="kpi-icon-chip chip-warn" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3.8l8.2 14.4a1.2 1.2 0 0 1-1 1.8H4.8a1.2 1.2 0 0 1-1-1.8L12 3.8z" fill="currentColor" fill-opacity="0.14"></path>
+                    <path d="M12 9.5v4"></path>
+                    <path d="M12 16.5h.01"></path>
+                  </svg>
+                </span>
+                <span class="kpi-label">Low Stock Alerts</span>
+              </span>
               <span class="trend-pill neutral" id="trend-stock">Live</span>
             </div>
             <strong class="kpi-value" id="kpi-low-stock">0</strong>
@@ -379,9 +424,27 @@
     <!-- Floating Home Action Speed-Dial (Home page only) -->
     <div id="fab-home-wrap" class="fab-wrap">
       <div id="fab-action-menu" class="fab-menu hidden" role="menu" aria-label="Store actions">
-        <button type="button" class="fab-menu-item" data-quick-tx="sale" role="menuitem">Record Sale</button>
-        <button type="button" class="fab-menu-item" data-quick-tx="stock_in" role="menuitem">Stock In</button>
-        <button type="button" class="fab-menu-item" data-quick-tx="expense" role="menuitem">Expense</button>
+        <button type="button" class="fab-menu-item" data-quick-tx="sale" role="menuitem">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 8h12l-1 11a2 2 0 0 1-2 1.8H9a2 2 0 0 1-2-1.8L6 8z" fill="rgba(255,255,255,0.18)"></path>
+            <path d="M9 8V6a3 3 0 0 1 6 0v2"></path>
+          </svg>
+          <span>Record Sale</span>
+        </button>
+        <button type="button" class="fab-menu-item" data-quick-tx="stock_in" role="menuitem">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" fill="rgba(255,255,255,0.18)"></path>
+            <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"></path>
+          </svg>
+          <span>Stock In</span>
+        </button>
+        <button type="button" class="fab-menu-item" data-quick-tx="expense" role="menuitem">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 4h14v16l-2.5-1.5L14 20l-2-1.5L10 20l-2.5-1.5L5 20V4z" fill="rgba(255,255,255,0.18)"></path>
+            <path d="M9 9h6M9 13h4"></path>
+          </svg>
+          <span>Expense</span>
+        </button>
       </div>
       <button type="button" id="fab-home-actions" class="fab" aria-haspopup="true" aria-expanded="false">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -404,30 +467,26 @@
     <!-- Mobile Bottom Navigation -->
     <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
       <button type="button" class="bottom-nav-btn active" data-view="dashboard">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="14" y="14" width="7" height="7" rx="1"></rect>
-          <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+        <svg class="bnav-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path class="bnav-fill" d="M3.6 10.6L11.1 4.1a1.4 1.4 0 0 1 1.8 0l7.5 6.5a1.5 1.5 0 0 1 .5 1.1v6.8A2.5 2.5 0 0 1 18.4 21h-3.6a1 1 0 0 1-1-1v-4.2a1.8 1.8 0 0 0-3.6 0V20a1 1 0 0 1-1 1H5.6a2.5 2.5 0 0 1-2.5-2.5v-6.8a1.5 1.5 0 0 1 .5-1.1z" fill="currentColor" fill-opacity="0.14"/>
+          <path d="M3.6 10.6L11.1 4.1a1.4 1.4 0 0 1 1.8 0l7.5 6.5a1.5 1.5 0 0 1 .5 1.1v6.8A2.5 2.5 0 0 1 18.4 21h-3.6a1 1 0 0 1-1-1v-4.2a1.8 1.8 0 0 0-3.6 0V20a1 1 0 0 1-1 1H5.6a2.5 2.5 0 0 1-2.5-2.5v-6.8a1.5 1.5 0 0 1 .5-1.1z" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"/>
         </svg>
         <span>Home</span>
       </button>
       <button type="button" class="bottom-nav-btn" data-view="products">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-          <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-          <line x1="12" y1="22.08" x2="12" y2="12"></line>
+        <svg class="bnav-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path class="bnav-fill" d="M12 3l7.8 4.4a1.5 1.5 0 0 1 .7 1.3v6.6a1.5 1.5 0 0 1-.7 1.3L12 21l-7.8-4.4a1.5 1.5 0 0 1-.7-1.3V8.7a1.5 1.5 0 0 1 .7-1.3L12 3z" fill="currentColor" fill-opacity="0.14"/>
+          <path d="M12 3l7.8 4.4a1.5 1.5 0 0 1 .7 1.3v6.6a1.5 1.5 0 0 1-.7 1.3L12 21l-7.8-4.4a1.5 1.5 0 0 1-.7-1.3V8.7a1.5 1.5 0 0 1 .7-1.3L12 3z" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"/>
+          <path d="M3.8 7.8L12 12.4l8.2-4.6M12 12.4V21" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M8.1 5.3l7.8 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" opacity="0.6"/>
         </svg>
         <span>Products</span>
       </button>
       <button type="button" class="bottom-nav-btn" data-view="transactions">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <line x1="8" y1="6" x2="21" y2="6"></line>
-          <line x1="8" y1="12" x2="21" y2="12"></line>
-          <line x1="8" y1="18" x2="21" y2="18"></line>
-          <line x1="3" y1="6" x2="3.01" y2="6"></line>
-          <line x1="3" y1="12" x2="3.01" y2="12"></line>
-          <line x1="3" y1="18" x2="3.01" y2="18"></line>
+        <svg class="bnav-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect class="bnav-fill" x="4.2" y="3.2" width="15.6" height="17.6" rx="3.4" fill="currentColor" fill-opacity="0.14"/>
+          <rect x="4.2" y="3.2" width="15.6" height="17.6" rx="3.4" stroke="currentColor" stroke-width="1.85"/>
+          <path d="M8.5 8.5h7M8.5 12.2h7M8.5 15.9h4.2" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
         </svg>
         <span>Ledger</span>
       </button>
@@ -785,7 +844,20 @@
         <h3 id="image-modal-title">Product Photo</h3>
         <button type="button" class="btn btn-ghost btn-sm" data-close-modal="image-modal">Close</button>
       </div>
-      <div class="full-image-stage">
+      <div id="image-modal-stage" class="full-image-stage">
+        <div id="image-modal-loader" class="full-image-loader hidden" role="status" aria-live="polite">
+          <span class="btn-spinner" aria-hidden="true"></span>
+          <span>Loading photo…</span>
+        </div>
+        <div id="image-modal-error" class="full-image-error hidden" role="alert">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+          <span>Could not load product photo.</span>
+          <button type="button" id="image-modal-retry" class="btn btn-outline btn-xs">Retry</button>
+        </div>
         <img id="image-modal-img" src="" alt="" />
       </div>
     </div>
@@ -813,10 +885,13 @@
     </div>
   </div>
 
+  <!-- Live Background Activity Stack (image uploads, cleanups, background writes) -->
+  <div id="activity-stack" class="activity-stack" role="status" aria-live="polite" aria-atomic="false"></div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="js/boot-guard.js?v=11" defer></script>
-  <script type="module" src="js/app.js?v=11"></script>
+  <script src="js/boot-guard.js?v=12" defer></script>
+  <script type="module" src="js/app.js?v=12"></script>
 </body>
 </html>

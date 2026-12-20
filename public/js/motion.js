@@ -263,3 +263,50 @@ export function markContentRevealed(containerEl, wasSkeleton) {
   void containerEl.offsetWidth;
   containerEl.classList.add("hc-content-reveal");
 }
+
+/**
+ * Wires live loading/shimmer + graceful error fallback onto Firebase product <img> elements.
+ */
+export function bindImageFetchStates(rootEl, fallbackHtml = "") {
+  if (!rootEl) return;
+  rootEl.querySelectorAll("img[data-fetch-img]").forEach((img) => {
+    if (img.dataset.hcImgBound === "true") return;
+    img.dataset.hcImgBound = "true";
+
+    const box = img.closest(".prod-thumb-box, .detail-photo-box");
+    if (!box) return;
+
+    const markLoaded = () => {
+      box.classList.remove("is-img-loading", "is-img-error");
+      img.classList.add("is-img-loaded");
+    };
+
+    const markError = () => {
+      box.classList.remove("is-img-loading");
+      box.classList.add("is-img-error");
+      box.classList.remove("has-photo");
+      if (fallbackHtml) {
+        const busyOverlay = box.querySelector(".media-busy-overlay");
+        img.remove();
+        box.insertAdjacentHTML("afterbegin", fallbackHtml);
+        if (busyOverlay) box.appendChild(busyOverlay);
+      } else {
+        img.remove();
+      }
+      box.title = "Photo unavailable";
+    };
+
+    if (img.complete) {
+      if (img.naturalWidth > 0) {
+        markLoaded();
+      } else {
+        markError();
+      }
+      return;
+    }
+
+    box.classList.add("is-img-loading");
+    img.addEventListener("load", markLoaded, { once: true });
+    img.addEventListener("error", markError, { once: true });
+  });
+}

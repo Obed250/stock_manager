@@ -52,7 +52,8 @@ async function compressToBlob(img, maxDim, quality) {
   });
 }
 
-export async function uploadProductImages(productId, file) {
+export async function uploadProductImages(productId, file, onProgress = null) {
+  if (typeof onProgress === "function") onProgress("Compressing photo…");
   const img = await loadImage(file);
   const [mainBlob, thumbBlob] = await Promise.all([
     compressToBlob(img, 600, 0.78),
@@ -63,11 +64,13 @@ export async function uploadProductImages(productId, file) {
   const thumbRef = ref(storage, `products/${productId}/thumb.jpg`);
   const meta = { contentType: "image/jpeg", cacheControl: "public,max-age=86400" };
 
+  if (typeof onProgress === "function") onProgress("Uploading photo…");
   await Promise.all([
     uploadBytes(mainRef, mainBlob, meta),
     uploadBytes(thumbRef, thumbBlob, meta)
   ]);
 
+  if (typeof onProgress === "function") onProgress("Saving photo link…");
   const [imageUrl, thumbUrl] = await Promise.all([
     getDownloadURL(mainRef),
     getDownloadURL(thumbRef)

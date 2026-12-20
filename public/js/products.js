@@ -3,7 +3,7 @@ import {
   isSellingPriceValid,
   normalizeCategoryName,
   summarizeCategories
-} from "./analytics.js?v=11";
+} from "./analytics.js?v=12";
 import { enhanceSelect } from "./custom-select.js";
 import {
   createCategory,
@@ -13,17 +13,18 @@ import {
   updateCategory,
   updateProduct,
   updateProductImages
-} from "./db.js?v=11";
-import { closeModal, openConfirmModal, openDeleteConfirm, openImageModal, openModal, openScannerModal } from "./modals.js?v=11";
+} from "./db.js?v=12";
+import { closeModal, openConfirmModal, openDeleteConfirm, openImageModal, openModal, openScannerModal } from "./modals.js?v=12";
 import {
+  bindImageFetchStates,
   markContentRevealed,
   popNumberChange,
   renderCategoryPillSkeletons,
   renderProductTableSkeletons
 } from "./motion.js";
 import { paginateItems, renderPagination } from "./pagination.js";
-import { state } from "./state.js?v=11";
-import { deleteProductImages, uploadProductImages } from "./storage.js?v=11";
+import { state } from "./state.js?v=12";
+import { deleteProductImages, uploadProductImages } from "./storage.js?v=12";
 import {
   $,
   escapeHtml,
@@ -34,8 +35,10 @@ import {
   notifyError,
   parseNonNegativeNumber,
   requireNonEmptyString,
+  setButtonLoading,
   setSubmitting,
-  showToast
+  showToast,
+  startBackgroundTask
 } from "./utils.js";
 
 const PLACEHOLDER_ICON = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>`;
@@ -95,6 +98,20 @@ const elements = {
 
 let lastValidCategoryValue = "";
 let editingCategoryKey = null;
+const pendingImageProducts = new Map();
+
+function setProductMediaBusy(productId, statusLabel) {
+  if (!productId) return;
+  if (statusLabel) {
+    pendingImageProducts.set(productId, statusLabel);
+  } else {
+    pendingImageProducts.delete(productId);
+  }
+  renderProducts();
+  if (state.selectedProductId === productId) {
+    renderProductDetail();
+  }
+}
 
 function revokePreviewUrl() {
   if (state.previewObjectUrl) {
@@ -104,10 +121,12 @@ function revokePreviewUrl() {
 }
 
 function setImagePreview(src) {
+  elements.imagePreview.classList.remove("is-img-loading", "is-img-error");
   if (src) {
-    elements.imagePreview.innerHTML = `<img src="${escapeHtml(src)}" alt="Preview" />`;
+    elements.imagePreview.innerHTML = `<img src="${escapeHtml(src)}" alt="Preview" data-fetch-img />`;
     elements.imagePreview.classList.remove("empty");
     elements.imageClearBtn.classList.remove("hidden");
+    bindImageFetchStates(elements.imagePreview, PLACEHOLDER_ICON);
   } else {
     elements.imagePreview.innerHTML = PLACEHOLDER_ICON;
     elements.imagePreview.classList.add("empty");
@@ -117,10 +136,15 @@ function setImagePreview(src) {
 
 function renderThumbHtml(product) {
   const src = product?.thumbUrl || product?.imageUrl;
+  const busyLabel = product?.id ? pendingImageProducts.get(product.id) : "";
+  const overlay = busyLabel
+    ? `<span class="media-busy-overlay" aria-label="${escapeHtml(busyLabel)}"><span class="btn-spinner" aria-hidden="true"></span></span>`
+    : "";
+  const busyCls = busyLabel ? " is-media-busy" : "";
   if (src) {
-    return `<div class="prod-thumb-box"><img src="${escapeHtml(src)}" alt="${escapeHtml(product.name)}" loading="lazy" /></div>`;
+    return `<div class="prod-thumb-box${busyCls}"><img src="${escapeHtml(src)}" alt="${escapeHtml(product.name)}" loading="lazy" data-fetch-img />${overlay}</div>`;
   }
-  return `<div class="prod-thumb-box" aria-hidden="true">${PLACEHOLDER_ICON}</div>`;
+  return `<div class="prod-thumb-box${busyCls}" aria-hidden="${busyLabel ? "false" : "true"}">${PLACEHOLDER_ICON}${overlay}</div>`;
 }
 
 function getCategoryStatusBadge(stockCount, threshold) {
@@ -417,13 +441,21 @@ export function renderProductDetail(switchViewFn) {
   elements.detailName.textContent = p.name;
   elements.detailMeta.textContent = meta;
   const detailImgSrc = p.imageUrl || p.thumbUrl;
-  elements.detailImageWrap.classList.toggle("has-photo", Boolean(detailImgSrc));
-  elements.detailImageWrap.title = detailImgSrc ? "Click to view full-size photo" : "";
+  const detailBusyLabel = pendingImageProducts.get(p.id) || "";
+  elements.detailImageWrap.classList.toggle("has-photo", Boolean(detailImgSrc) && !detailBusyLabel);
+  elements.detailImageWrap.classList.toggle("is-media-busy", Boolean(detailBusyLabel));
+  elements.detailImageWrap.title = detailBusyLabel || (detailImgSrc ? "Click to view full-size photo" : "");
   elements.detailImageWrap.dataset.fullSrc = detailImgSrc || "";
   elements.detailImageWrap.dataset.fullTitle = p.name || "Product Photo";
-  elements.detailImageWrap.innerHTML = detailImgSrc
-    ? `<img src="${escapeHtml(detailImgSrc)}" alt="${escapeHtml(p.name)}" loading="lazy" />`
-    : PLACEHOLDER_ICON;
+  const detailOverlay = detailBusyLabel
+    ? `<span class="media-busy-overlay" role="status" aria-live="polite"><span class="btn-spinner" aria-hidden="true"></span><span>${escapeHtml(detailBusyLabel)}</span></span>`
+    : "";
+  elements.detailImageWrap.classList.remove("is-img-loading", "is-img-error");
+  elements.detailImageWrap.innerHTML =
+    (detailImgSrc
+      ? `<img src="${escapeHtml(detailImgSrc)}" alt="${escapeHtml(p.name)}" loading="lazy" data-fetch-img />`
+      : PLACEHOLDER_ICON) + detailOverlay;
+  bindImageFetchStates(elements.detailImageWrap, PLACEHOLDER_ICON);
   elements.detailStock.textContent = `${categoryStock} ${unit}`;
   elements.detailStatusWrap.innerHTML = getProductStatusBadge(itemStock, categoryStock, threshold);
   elements.detailPrice.textContent = formatMoney(p.sellingPrice);
@@ -574,6 +606,7 @@ export function renderProducts() {
     })
     .join("");
   markContentRevealed(elements.productsTbody, wasSkel);
+  bindImageFetchStates(elements.productsTbody, PLACEHOLDER_ICON);
 }
 
 export function requestDeleteProduct(productId) {
@@ -581,9 +614,15 @@ export function requestDeleteProduct(productId) {
   if (!product) return;
   openDeleteConfirm(product, async () => {
     await removeProduct(product.id);
-    deleteProductImages(product.id, product.ownerId || null).catch((err) => {
-      console.warn("Storage cleanup warning:", err);
-    });
+    if (product.imageUrl || product.thumbUrl) {
+      const cleanupTask = startBackgroundTask("Removing old photo…", { detail: product.name });
+      deleteProductImages(product.id, product.ownerId || null)
+        .then(() => cleanupTask.complete("Old photo removed"))
+        .catch((err) => {
+          console.warn("Storage cleanup warning:", err);
+          cleanupTask.fail("Photo cleanup failed");
+        });
+    }
     showToast("Product deleted.");
   });
 }
@@ -654,7 +693,7 @@ export function initProducts() {
         } catch (err) {
           notifyError("Create category error", err, "Could not create category.");
         }
-      });
+      }, "Adding category…");
     });
   }
 
@@ -691,6 +730,7 @@ export function initProducts() {
           message,
           confirmLabel: "Delete",
           cancelLabel: "Cancel",
+          loadingLabel: "Deleting category…",
           onConfirm: async () => {
             await removeCategory(catId, matchingIds);
             if (state.selectedCategory === key) {
@@ -742,7 +782,7 @@ export function initProducts() {
         } catch (err) {
           notifyError("Update category error", err, "Could not update category.");
         }
-      });
+      }, "Saving…");
     });
   }
 
@@ -790,7 +830,7 @@ export function initProducts() {
       } catch (err) {
         notifyError("Create category error", err, "Could not create category.");
       }
-    });
+    }, "Creating…");
   };
 
   if (elements.inlineCategorySave) {
@@ -856,18 +896,28 @@ export function initProducts() {
     const uid = state.user.uid;
     const existingProduct = editId ? state.products.find((item) => item.id === editId) : null;
 
+    let savedOk = false;
+    let savedTargetId = editId;
+    let savedName = "";
+
     await setSubmitting(elements.form, elements.submitBtn, async () => {
       try {
         let selectedCategory = normalizeCategoryName(elements.category.value);
         if (!selectedCategory || selectedCategory === CREATE_CATEGORY_VALUE) {
           const inlineDraft = normalizeCategoryName(elements.inlineCategoryInput?.value);
           if (inlineDraft) {
+            setButtonLoading(elements.submitBtn, true, "Creating category…");
             selectedCategory = await createUniqueCategory({
               name: inlineDraft,
               unit: normalizeUnit(elements.inlineCategoryUnit?.value),
               lowStockThreshold: parseThresholdInput(elements.inlineCategoryThreshold?.value, 3)
             });
             hideInlineCategoryCreator();
+            setButtonLoading(
+              elements.submitBtn,
+              true,
+              editId ? "Updating product…" : "Saving product…"
+            );
           } else {
             showInlineCategoryCreator();
             throw new Error("Please select or create a category first.");
@@ -907,30 +957,54 @@ export function initProducts() {
           initialStock: editId ? 0 : 1
         };
 
-        let targetId = editId;
+        savedName = payload.name;
         if (editId) {
           await updateProduct(editId, payload);
-          showToast("Product updated.");
+          showToast(imageFile ? "Product updated. Uploading photo…" : "Product updated.");
         } else {
-          targetId = await registerProduct(uid, payload);
-          showToast("Product registered.");
+          savedTargetId = await registerProduct(uid, payload);
+          showToast(imageFile ? "Product saved. Uploading photo…" : "Product registered.");
         }
-        resetProductForm();
-        closeModal("product-modal");
-
-        if (imageFile) {
-          uploadProductImages(targetId, imageFile)
-            .then(({ imageUrl, thumbUrl }) => updateProductImages(targetId, imageUrl, thumbUrl))
-            .then(() => showToast("Product photo uploaded."))
-            .catch((err) => notifyError("Image upload error", err, "Product saved, but photo upload failed."));
-        } else if (editId && shouldRemoveImage) {
-          deleteProductImages(targetId, existingProduct?.ownerId || null)
-            .then(() => updateProductImages(targetId, null, null))
-            .catch((err) => notifyError("Image cleanup error", err, "Could not remove old product photo."));
-        }
+        savedOk = true;
       } catch (err) {
         notifyError("Save product error", err, "Could not save product. Please try again.");
       }
-    });
+    }, editId ? "Updating product…" : "Saving product…");
+
+    if (!savedOk) return;
+    resetProductForm();
+    closeModal("product-modal");
+
+    if (imageFile) {
+      const photoTask = startBackgroundTask("Compressing photo…", { detail: savedName });
+      setProductMediaBusy(savedTargetId, "Uploading…");
+      uploadProductImages(savedTargetId, imageFile, (stage) => photoTask.update(stage))
+        .then(({ imageUrl, thumbUrl }) => updateProductImages(savedTargetId, imageUrl, thumbUrl))
+        .then(() => {
+          setProductMediaBusy(savedTargetId, "");
+          photoTask.complete("Photo uploaded");
+          showToast("Product photo uploaded.");
+        })
+        .catch((err) => {
+          setProductMediaBusy(savedTargetId, "");
+          photoTask.fail("Photo upload failed");
+          notifyError("Image upload error", err, "Product saved, but photo upload failed.");
+        });
+    } else if (editId && shouldRemoveImage) {
+      const removeTask = startBackgroundTask("Removing photo…", { detail: savedName });
+      setProductMediaBusy(savedTargetId, "Removing…");
+      deleteProductImages(savedTargetId, existingProduct?.ownerId || null)
+        .then(() => updateProductImages(savedTargetId, null, null))
+        .then(() => {
+          setProductMediaBusy(savedTargetId, "");
+          removeTask.complete("Photo removed");
+          showToast("Product photo removed.");
+        })
+        .catch((err) => {
+          setProductMediaBusy(savedTargetId, "");
+          removeTask.fail("Photo removal failed");
+          notifyError("Image cleanup error", err, "Could not remove old product photo.");
+        });
+    }
   });
 }

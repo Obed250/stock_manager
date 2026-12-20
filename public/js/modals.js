@@ -6,8 +6,8 @@ import {
   startScanner,
   stopScanner,
   toggleTorch
-} from "./scanner.js?v=11";
-import { $, notifyError } from "./utils.js";
+} from "./scanner.js?v=12";
+import { $, notifyError, setButtonLoading } from "./utils.js";
 
 const ALL_MODAL_IDS = [
   "product-modal",
@@ -38,6 +38,7 @@ let activeScannerCallback = null;
 let activePermissionStatus = null;
 let pendingConfirmHandler = null;
 let pendingDoubleConfirm = null;
+let pendingConfirmLoadingLabel = "Working…";
 let isScanningGalleryImage = false;
 let scannerCameraActive = false;
 
@@ -72,8 +73,15 @@ const elements = {
   confirmCancelBtn: $("confirm-cancel-btn"),
   confirmOkBtn: $("confirm-ok-btn"),
   imageModalTitle: $("image-modal-title"),
+  imageModalStage: $("image-modal-stage"),
+  imageModalLoader: $("image-modal-loader"),
+  imageModalError: $("image-modal-error"),
+  imageModalRetry: $("image-modal-retry"),
   imageModalImg: $("image-modal-img")
 };
+
+let activeImageModalSrc = "";
+let activeImageModalReqId = 0;
 
 function isScannerModalOpen() {
   return Boolean(elements.scannerModal && !elements.scannerModal.classList.contains("hidden"));
@@ -307,6 +315,7 @@ export function openModal(modalId) {
 
 function resetConfirmModalState() {
   pendingDoubleConfirm = null;
+  pendingConfirmLoadingLabel = "Working…";
   if (elements.confirmDoubleWrap) {
     elements.confirmDoubleWrap.classList.add("hidden");
   }
@@ -314,7 +323,10 @@ function resetConfirmModalState() {
     elements.confirmDoubleCheck.checked = false;
   }
   if (elements.confirmOkBtn) {
-    elements.confirmOkBtn.disabled = false;
+    setButtonLoading(elements.confirmOkBtn, false);
+  }
+  if (elements.confirmCancelBtn) {
+    elements.confirmCancelBtn.disabled = false;
   }
 }
 
@@ -337,12 +349,14 @@ export function openConfirmModal({
   message,
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
+  loadingLabel = "Working…",
   onConfirm,
   doubleConfirm = null
 }) {
   resetConfirmModalState();
   pendingConfirmHandler = onConfirm;
   pendingDoubleConfirm = doubleConfirm;
+  pendingConfirmLoadingLabel = loadingLabel;
   elements.confirmTitle.textContent = title;
   elements.confirmMessage.textContent = message;
   elements.confirmOkBtn.textContent = confirmLabel;
@@ -397,12 +411,47 @@ export function closeScannerModal() {
   elements.scannerModal.classList.add("hidden");
 }
 
+function loadImageModalSrc(src, title) {
+  const reqId = ++activeImageModalReqId;
+  activeImageModalSrc = src;
+
+  const img = elements.imageModalImg;
+  const stage = elements.imageModalStage;
+  const loader = elements.imageModalLoader;
+  const errBox = elements.imageModalError;
+
+  img.alt = title;
+  img.classList.remove("is-img-loaded");
+  if (errBox) errBox.classList.add("hidden");
+  if (stage) stage.classList.add("is-img-loading");
+  if (loader) loader.classList.remove("hidden");
+
+  img.onload = () => {
+    if (reqId !== activeImageModalReqId) return;
+    if (stage) stage.classList.remove("is-img-loading");
+    if (loader) loader.classList.add("hidden");
+    img.classList.add("is-img-loaded");
+  };
+
+  img.onerror = () => {
+    if (reqId !== activeImageModalReqId) return;
+    if (stage) stage.classList.remove("is-img-loading");
+    if (loader) loader.classList.add("hidden");
+    img.classList.remove("is-img-loaded");
+    if (errBox) errBox.classList.remove("hidden");
+  };
+
+  img.src = src;
+  if (img.complete && img.naturalWidth > 0) {
+    img.onload();
+  }
+}
+
 export function openImageModal(src, title = "Product Photo") {
   if (!src) return;
   elements.imageModalTitle.textContent = title;
-  elements.imageModalImg.src = src;
-  elements.imageModalImg.alt = title;
   openModal("image-modal");
+  loadImageModalSrc(src, title);
 }
 
 export function openDeleteConfirm(product, onConfirm) {
@@ -411,6 +460,7 @@ export function openDeleteConfirm(product, onConfirm) {
     message: `Delete "${product.name}"? Existing transaction history will remain.`,
     confirmLabel: "Delete",
     cancelLabel: "Cancel",
+    loadingLabel: "Deleting product…",
     onConfirm
   });
 }
@@ -519,6 +569,17 @@ export function initModals() {
     });
   }
 
+  if (elements.imageModalRetry) {
+    elements.imageModalRetry.addEventListener("click", () => {
+      if (!activeImageModalSrc) return;
+      const sep = activeImageModalSrc.includes("?") ? "&" : "?";
+      const retryUrl = activeImageModalSrc.startsWith("data:") || activeImageModalSrc.startsWith("blob:")
+        ? activeImageModalSrc
+        : `${activeImageModalSrc}${sep}retry=${Date.now()}`;
+      loadImageModalSrc(retryUrl, elements.imageModalTitle.textContent || "Product Photo");
+    });
+  }
+
   elements.confirmCancelBtn.addEventListener("click", () => {
     pendingConfirmHandler = null;
     resetConfirmModalState();
@@ -549,8 +610,10 @@ export function initModals() {
     }
 
     const handler = pendingConfirmHandler;
+    const loadingText = pendingConfirmLoadingLabel || "Working…";
     pendingConfirmHandler = null;
-    elements.confirmOkBtn.disabled = true;
+    setButtonLoading(elements.confirmOkBtn, true, loadingText);
+    if (elements.confirmCancelBtn) elements.confirmCancelBtn.disabled = true;
     try {
       await handler();
       resetConfirmModalState();
@@ -558,8 +621,10 @@ export function initModals() {
     } catch (err) {
       notifyError("Confirm action error", err, "Could not complete action.");
     } finally {
-      if (elements.confirmDoubleWrap?.classList.contains("hidden")) {
-        elements.confirmOkBtn.disabled = false;
+      setButtonLoading(elements.confirmOkBtn, false);
+      if (elements.confirmCancelBtn) elements.confirmCancelBtn.disabled = false;
+      if (elements.confirmDoubleWrap && !elements.confirmDoubleWrap.classList.contains("hidden")) {
+        elements.confirmOkBtn.disabled = !elements.confirmDoubleCheck?.checked;
       }
     }
   });

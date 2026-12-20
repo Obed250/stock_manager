@@ -160,15 +160,134 @@ export function notifyError(context, err, fallback) {
   }
 }
 
-export async function setSubmitting(formEl, submitBtn, asyncFn) {
-  if (submitBtn.dataset.submitting === "true") return;
+const activeTasks = new Set();
+
+function emitTaskCount() {
+  if (typeof document !== "undefined") {
+    document.dispatchEvent(new CustomEvent("hc:tasks-change", { detail: { count: activeTasks.size } }));
+  }
+}
+
+export function getActiveTaskCount() {
+  return activeTasks.size;
+}
+
+export function setButtonLoading(btn, isLoading, loadingLabel = "") {
+  if (!btn) return;
+  if (isLoading) {
+    if (!btn.dataset.hcOrigBtnHtml) {
+      btn.dataset.hcOrigBtnHtml = btn.innerHTML;
+    }
+    btn.classList.add("is-loading");
+    btn.setAttribute("aria-busy", "true");
+    btn.disabled = true;
+    const text = loadingLabel || btn.textContent.trim() || "Working…";
+    btn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span class="btn-loading-label">${escapeHtml(text)}</span>`;
+  } else {
+    btn.classList.remove("is-loading");
+    btn.removeAttribute("aria-busy");
+    btn.disabled = false;
+    if (btn.dataset.hcOrigBtnHtml !== undefined) {
+      btn.innerHTML = btn.dataset.hcOrigBtnHtml;
+      delete btn.dataset.hcOrigBtnHtml;
+    }
+  }
+}
+
+export function startBackgroundTask(initialLabel, { detail = "" } = {}) {
+  const token = Symbol("bg-task");
+  activeTasks.add(token);
+  emitTaskCount();
+
+  let el = null;
+  let labelEl = null;
+  let detailEl = null;
+  let iconEl = null;
+  let finished = false;
+
+  if (typeof document !== "undefined") {
+    const stack = $("activity-stack");
+    if (stack) {
+      el = document.createElement("div");
+      el.className = "activity-pill";
+      el.innerHTML = `
+        <span class="activity-icon" aria-hidden="true"><span class="btn-spinner"></span></span>
+        <span class="activity-copy">
+          <span class="activity-label">${escapeHtml(initialLabel)}</span>
+          <span class="activity-detail${detail ? "" : " hidden"}">${escapeHtml(detail)}</span>
+        </span>`;
+      labelEl = el.querySelector(".activity-label");
+      detailEl = el.querySelector(".activity-detail");
+      iconEl = el.querySelector(".activity-icon");
+      stack.appendChild(el);
+    }
+  }
+
+  const removePillAfter = (delayMs) => {
+    if (!el) return;
+    window.setTimeout(() => {
+      if (prefersReducedMotion()) {
+        el?.remove();
+        return;
+      }
+      el.classList.add("is-leaving");
+      window.setTimeout(() => el?.remove(), 220);
+    }, delayMs);
+  };
+
+  return {
+    update(nextLabel, nextDetail) {
+      if (finished) return;
+      if (labelEl && nextLabel) labelEl.textContent = nextLabel;
+      if (detailEl && nextDetail !== undefined) {
+        detailEl.textContent = nextDetail;
+        detailEl.classList.toggle("hidden", !nextDetail);
+      }
+    },
+    complete(doneLabel) {
+      if (finished) return;
+      finished = true;
+      activeTasks.delete(token);
+      emitTaskCount();
+      if (el) {
+        el.classList.add("is-done");
+        if (labelEl && doneLabel) labelEl.textContent = doneLabel;
+        if (iconEl) {
+          iconEl.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline class="toast-check-path" points="20 6 9 17 4 12"></polyline></svg>`;
+        }
+        removePillAfter(1800);
+      }
+    },
+    fail(errorLabel) {
+      if (finished) return;
+      finished = true;
+      activeTasks.delete(token);
+      emitTaskCount();
+      if (el) {
+        el.classList.add("is-error");
+        if (labelEl && errorLabel) labelEl.textContent = errorLabel;
+        if (iconEl) {
+          iconEl.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="7" x2="12" y2="13"></line><circle cx="12" cy="17" r="1"></circle></svg>`;
+        }
+        removePillAfter(3200);
+      }
+    }
+  };
+}
+
+export async function setSubmitting(formEl, submitBtn, asyncFn, loadingLabel = "") {
+  if (!submitBtn || submitBtn.dataset.submitting === "true") return;
   submitBtn.dataset.submitting = "true";
   const controls = formEl ? Array.from(formEl.querySelectorAll("input, select, button")) : [submitBtn];
   controls.forEach((el) => { el.disabled = true; });
+  if (formEl) formEl.setAttribute("aria-busy", "true");
+  setButtonLoading(submitBtn, true, loadingLabel);
   try {
     return await asyncFn();
   } finally {
+    setButtonLoading(submitBtn, false);
     controls.forEach((el) => { el.disabled = false; });
+    if (formEl) formEl.removeAttribute("aria-busy");
     delete submitBtn.dataset.submitting;
   }
 }
