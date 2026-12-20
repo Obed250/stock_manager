@@ -1,15 +1,21 @@
 import { logOut, signInEmail, signInGoogle, subscribeAuth } from "./auth.js";
 import { initCustomSelects } from "./custom-select.js";
-import { initDashboard, renderDashboard } from "./dashboard.js?v=12";
-import { subscribeCategories, subscribeProducts, subscribeTransactions } from "./db.js?v=12";
-import { closeAllModals, hasUnsavedChanges, initModals } from "./modals.js?v=12";
+import { initDashboard, renderDashboard } from "./dashboard.js?v=13";
+import {
+  saveUserThemePreference,
+  subscribeCategories,
+  subscribeProducts,
+  subscribeTransactions,
+  subscribeUserPreferences
+} from "./db.js?v=13";
+import { closeAllModals, hasUnsavedChanges, initModals } from "./modals.js?v=13";
 import { initCardTilt, initSearchDissolveClear, renderListSkeletons, triggerErrorShake } from "./motion.js";
 import {
   deriveConnectionState,
   getConnectionFeedback,
   SLOW_LOAD_MS,
   STALL_LOAD_MS
-} from "./network.js?v=12";
+} from "./network.js?v=13";
 import {
   initProducts,
   openProductModal,
@@ -18,7 +24,7 @@ import {
   renderProducts,
   requestDeleteProduct,
   startEditProduct
-} from "./products.js?v=12";
+} from "./products.js?v=13";
 import {
   hydrateFromCache,
   onStateChange,
@@ -29,14 +35,14 @@ import {
   setProducts,
   setTransactions,
   state
-} from "./state.js?v=12";
+} from "./state.js?v=13";
 import {
   closeFabMenu,
   initTransactions,
   openActionModal,
   renderTransactions,
   syncTransactionProductSelects
-} from "./transactions.js?v=12";
+} from "./transactions.js?v=13";
 import { $, getActiveTaskCount, getFriendlyError, notifyError, setSubmitting, showToast } from "./utils.js";
 
 const SESSION_KEY = "stock_manager_session_start";
@@ -110,6 +116,7 @@ const elements = {
 let unsubProducts = null;
 let unsubTransactions = null;
 let unsubCategories = null;
+let unsubPreferences = null;
 let authResolved = false;
 let hasCachedData = false;
 let productsSynced = false;
@@ -230,9 +237,11 @@ function clearSubscriptions() {
   if (unsubProducts) unsubProducts();
   if (unsubTransactions) unsubTransactions();
   if (unsubCategories) unsubCategories();
+  if (unsubPreferences) unsubPreferences();
   unsubProducts = null;
   unsubTransactions = null;
   unsubCategories = null;
+  unsubPreferences = null;
 }
 
 function attachSharedStoreListeners() {
@@ -297,6 +306,31 @@ function attachSharedStoreListeners() {
       notifyError("Categories listener error", err, "Unable to load categories right now.");
     }
   );
+
+  if (state.user && state.user.uid) {
+    const uid = state.user.uid;
+    unsubPreferences = subscribeUserPreferences(
+      uid,
+      (prefs) => {
+        const api = window.__stockManagerTheme;
+        if (!api || typeof api.setThemeMode !== "function") return;
+        const remoteTheme = prefs && prefs.theme;
+        if (remoteTheme === "auto" || remoteTheme === "light" || remoteTheme === "dark") {
+          if (api.getThemeMode() !== remoteTheme) {
+            api.setThemeMode(remoteTheme, { animate: true, persist: true, emit: false });
+          }
+          return;
+        }
+        const localSaved = api.getSavedMode && api.getSavedMode();
+        if (localSaved === "light" || localSaved === "dark") {
+          saveUserThemePreference(uid, localSaved).catch(() => {});
+        }
+      },
+      () => {
+        // ignore preference sync errors (e.g. offline or rules pending deploy)
+      }
+    );
+  }
 }
 
 function handleNetworkRetry() {
@@ -676,6 +710,23 @@ if (elements.detailDeleteBtn) {
 }
 
 window.addEventListener("resize", () => updateNavIndicators(false));
+
+document.addEventListener("click", (e) => {
+  const toggleBtn = e.target.closest(".theme-toggle");
+  if (!toggleBtn) return;
+  if (window.__stockManagerTheme && typeof window.__stockManagerTheme.toggleTheme === "function") {
+    window.__stockManagerTheme.toggleTheme();
+  }
+});
+
+window.addEventListener("hc:theme-mode-change", (e) => {
+  const mode = e && e.detail && e.detail.mode;
+  if (!state.user || !state.user.uid) return;
+  if (mode !== "auto" && mode !== "light" && mode !== "dark") return;
+  saveUserThemePreference(state.user.uid, mode).catch(() => {
+    // silently ignore offline/permission failures; local preference remains saved
+  });
+});
 
 window.addEventListener("beforeunload", (e) => {
   if (hasUnsavedChanges()) {

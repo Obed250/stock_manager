@@ -1,8 +1,10 @@
-const CACHE_NAME = "stock-manager-v12";
+const CACHE_NAME = "stock-manager-v13";
 const APP_SHELL = [
   "/",
-  "/css/styles.css?v=12",
-  "/js/boot-guard.js?v=12",
+  "/js/theme-init.js?v=13",
+  "/css/styles.css?v=13",
+  "/js/boot-guard.js?v=13",
+  "/icons/favicon.svg",
   "/manifest.webmanifest"
 ];
 

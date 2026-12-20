@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Light theme gradients -->
+    <linearGradient id="bg-light" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fea654"/>
+      <stop offset="50%" stop-color="#fa7417"/>
+      <stop offset="100%" stop-color="#d5410a"/>
+    </linearGradient>
+    <linearGradient id="top-light" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#fff8f3"/>
+    </linearGradient>
+    <linearGradient id="left-light" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#feead9"/>
+      <stop offset="100%" stop-color="#fbd9bf"/>
+    </linearGradient>
+    <linearGradient id="right-light" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f9d5bc"/>
+      <stop offset="100%" stop-color="#f5c09b"/>
+    </linearGradient>
+    <linearGradient id="tape-light" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+    <linearGradient id="arrow-light" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#dc4a07"/>
+    </linearGradient>
+
+    <!-- Dark theme gradients -->
+    <linearGradient id="bg-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="52%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+    <radialGradient id="glow-dark" cx="50%" cy="49%" r="46%">
+      <stop offset="0%" stop-color="#f97316" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#f97316" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="halo-dark" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#f97316" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="top-dark" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f1f5f9"/>
+    </linearGradient>
+    <linearGradient id="left-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ecf1f7"/>
+      <stop offset="100%" stop-color="#dae2ed"/>
+    </linearGradient>
+    <linearGradient id="right-dark" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#d4dde8"/>
+      <stop offset="100%" stop-color="#becada"/>
+    </linearGradient>
+    <linearGradient id="tape-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+    <linearGradient id="arrow-dark" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="50%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#fb923c"/>
+    </linearGradient>
+  </defs>
+
+  <style>
+    .bg { fill: url(#bg-light); }
+    .ambient-glow { opacity: 0; }
+    .halo { fill: rgba(255, 255, 255, 0.14); stroke: none; }
+    .cube-shadow { fill: rgba(154, 52, 18, 0.24); }
+    .cube-top { fill: url(#top-light); }
+    .cube-left { fill: url(#left-light); }
+    .cube-right { fill: url(#right-light); }
+    .cube-ridge { stroke: rgba(255, 255, 255, 0.85); }
+    .cube-outline { stroke: #ffffff; }
+    .tape { stroke: url(#tape-light); }
+    .arrow { stroke: url(#arrow-light); }
+
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: url(#bg-dark); }
+      .ambient-glow { opacity: 1; }
+      .halo { fill: url(#halo-dark); stroke: rgba(251, 146, 60, 0.18); stroke-width: 2; }
+      .cube-shadow { fill: rgba(2, 6, 23, 0.45); }
+      .cube-top { fill: url(#top-dark); }
+      .cube-left { fill: url(#left-dark); }
+      .cube-right { fill: url(#right-dark); }
+      .cube-ridge { stroke: rgba(255, 255, 255, 0.9); }
+      .cube-outline { stroke: #ffffff; }
+      .tape { stroke: url(#tape-dark); }
+      .arrow { stroke: url(#arrow-dark); }
+    }
+  </style>
+
+  <!-- Rounded-square icon backdrop -->
+  <rect class="bg" x="0" y="0" width="512" height="512" rx="96" ry="96"/>
+
+  <!-- Subtle warm orange ambient glow (dark theme only) -->
+  <rect class="ambient-glow" x="0" y="0" width="512" height="512" rx="96" ry="96" fill="url(#glow-dark)"/>
+
+  <!-- Translucent halo circle -->
+  <circle class="halo" cx="256" cy="256" r="157"/>
+
+  <!-- Grounded shadow under cube -->
+  <polygon class="cube-shadow" points="145.15,326 256,287 366.85,326 256,396"/>
+
+  <!-- Isometric 3D inventory cube (exact match to icon-192.png / icon-512.png) -->
+  <polygon class="cube-top" points="256,129 366.85,193 256,257 145.15,193"/>
+  <polygon class="cube-left" points="145.15,193 256,257 256,385 145.15,321"/>
+  <polygon class="cube-right" points="366.85,193 366.85,321 256,385 256,257"/>
+
+  <!-- Inner center Y-ridge highlight -->
+  <path class="cube-ridge" fill="none" stroke-width="2.5" stroke-linecap="round"
+        d="M256,257 L145.15,193 M256,257 L366.85,193 M256,257 L256,385"/>
+
+  <!-- Crisp outer hexagon rim -->
+  <polygon class="cube-outline" fill="none" stroke-width="6.5" stroke-linejoin="round"
+           points="256,129 366.85,193 366.85,321 256,385 145.15,321 145.15,193"/>
+
+  <!-- Centered inset tape stripe on top facet -->
+  <line class="tape" x1="212" y1="167" x2="299" y2="217" stroke-width="12.5" stroke-linecap="round"/>
+
+  <!-- Upward analytics arrow -->
+  <g class="arrow" fill="none" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="180.5,313.5 220,293.5 256,316.5 325.5,255.5"/>
+    <polyline points="292.5,255.5 325.5,255.5 325.5,288.5"/>
+  </g>
+</svg>

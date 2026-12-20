@@ -3,7 +3,7 @@ import {
   isSellingPriceValid,
   normalizeCategoryName,
   summarizeCategories
-} from "./analytics.js?v=12";
+} from "./analytics.js?v=13";
 import { enhanceSelect } from "./custom-select.js";
 import {
   createCategory,
@@ -13,8 +13,8 @@ import {
   updateCategory,
   updateProduct,
   updateProductImages
-} from "./db.js?v=12";
-import { closeModal, openConfirmModal, openDeleteConfirm, openImageModal, openModal, openScannerModal } from "./modals.js?v=12";
+} from "./db.js?v=13";
+import { closeModal, openConfirmModal, openDeleteConfirm, openImageModal, openModal, openScannerModal } from "./modals.js?v=13";
 import {
   bindImageFetchStates,
   markContentRevealed,
@@ -23,8 +23,8 @@ import {
   renderProductTableSkeletons
 } from "./motion.js";
 import { paginateItems, renderPagination } from "./pagination.js";
-import { state } from "./state.js?v=12";
-import { deleteProductImages, uploadProductImages } from "./storage.js?v=12";
+import { state } from "./state.js?v=13";
+import { deleteProductImages, uploadProductImages } from "./storage.js?v=13";
 import {
   $,
   escapeHtml,

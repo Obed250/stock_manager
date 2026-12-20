@@ -9,6 +9,7 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  setDoc,
   updateDoc,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
@@ -360,5 +361,29 @@ export async function removeTransaction(txId) {
     }
 
     tx.delete(txRef);
+  });
+}
+
+export function subscribeUserPreferences(uid, onData, onError) {
+  if (!uid) return () => {};
+  const prefRef = doc(db, "userPreferences", uid);
+  return onSnapshot(
+    prefRef,
+    (snap) => {
+      onData(snap.exists() ? snap.data() : null);
+    },
+    (err) => {
+      if (typeof onError === "function") onError(err);
+    }
+  );
+}
+
+export async function saveUserThemePreference(uid, theme) {
+  if (!uid) return;
+  const normalized = theme === "auto" || theme === "light" || theme === "dark" ? theme : "auto";
+  const prefRef = doc(db, "userPreferences", uid);
+  await setDoc(prefRef, {
+    theme: normalized,
+    updatedAt: serverTimestamp()
   });
 }

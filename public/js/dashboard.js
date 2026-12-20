@@ -3,10 +3,10 @@ import {
   getTxMetricValue,
   summarizeCategories,
   summarizePeriod
-} from "./analytics.js?v=12";
+} from "./analytics.js?v=13";
 import { markContentRevealed, popNumberChange, renderListSkeletons } from "./motion.js";
 import { paginateItems, renderPagination } from "./pagination.js";
-import { state } from "./state.js?v=12";
+import { state } from "./state.js?v=13";
 import {
   $,
   capitalize,
@@ -161,7 +161,7 @@ function renderCardSparkline(el, metric, nowMs, windowMs, color) {
       const isLast = i === curPts.length - 1;
       const isActive = pt.v !== 0;
       const r = isActive ? 3.2 : isLast ? 2.4 : 1.8;
-      return `<circle class="spark-dot" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${r}" fill="${isActive || isLast ? color : "#ffffff"}" stroke="${color}" stroke-width="1.4"><title>${escapeHtml(formatMoney(pt.v))}</title></circle>`;
+      return `<circle class="spark-dot" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${r}" style="fill:${isActive || isLast ? color : "var(--spark-dot-bg, #ffffff)"};stroke:${color}" stroke-width="1.4"><title>${escapeHtml(formatMoney(pt.v))}</title></circle>`;
     })
     .join("");
 
@@ -169,15 +169,15 @@ function renderCardSparkline(el, metric, nowMs, windowMs, color) {
   <svg viewBox="0 0 ${W} ${H}" aria-hidden="true">
     <defs>
       <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${color}" stop-opacity="0.16" />
-        <stop offset="100%" stop-color="${color}" stop-opacity="0.01" />
+        <stop offset="0%" style="stop-color:${color}" stop-opacity="0.18" />
+        <stop offset="100%" style="stop-color:${color}" stop-opacity="0.01" />
       </linearGradient>
     </defs>
-    <line x1="${padX}" y1="${midY}" x2="${W - padX}" y2="${midY}" stroke="#e2e8f0" stroke-width="0.75" stroke-dasharray="2 3" />
-    <line x1="${padX}" y1="${baseY}" x2="${W - padX}" y2="${baseY}" stroke="#e2e8f0" stroke-width="0.75" />
+    <line x1="${padX}" y1="${midY}" x2="${W - padX}" y2="${midY}" style="stroke:var(--spark-grid, #e2e8f0)" stroke-width="0.75" stroke-dasharray="2 3" />
+    <line x1="${padX}" y1="${baseY}" x2="${W - padX}" y2="${baseY}" style="stroke:var(--spark-grid, #e2e8f0)" stroke-width="0.75" />
     <path class="spark-area" d="${areaPath}" fill="url(#${gradId})" />
-    <path class="spark-line-prev" d="${prevPath}" fill="none" stroke="#94a3b8" stroke-width="1.15" stroke-dasharray="2.5 3" stroke-linecap="round" />
-    <path class="spark-line-cur" pathLength="100" d="${curPath}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" />
+    <path class="spark-line-prev" d="${prevPath}" fill="none" style="stroke:var(--spark-prev, #94a3b8)" stroke-width="1.15" stroke-dasharray="2.5 3" stroke-linecap="round" />
+    <path class="spark-line-cur" pathLength="100" d="${curPath}" fill="none" style="stroke:${color}" stroke-width="1.6" stroke-linecap="round" />
     ${dots}
   </svg>`;
 }
@@ -185,9 +185,9 @@ function renderCardSparkline(el, metric, nowMs, windowMs, color) {
 export function renderSparklines() {
   const nowMs = Date.now();
   const windowMs = state.timeframeDays * 24 * 60 * 60 * 1000;
-  renderCardSparkline(elements.sparkSales, "sales", nowMs, windowMs, "#f97316");
-  renderCardSparkline(elements.sparkExpenses, "expenses", nowMs, windowMs, "#64748b");
-  renderCardSparkline(elements.sparkProfit, "profit", nowMs, windowMs, "#15803d");
+  renderCardSparkline(elements.sparkSales, "sales", nowMs, windowMs, "var(--spark-sales, #f97316)");
+  renderCardSparkline(elements.sparkExpenses, "expenses", nowMs, windowMs, "var(--spark-expenses, #64748b)");
+  renderCardSparkline(elements.sparkProfit, "profit", nowMs, windowMs, "var(--spark-profit, #15803d)");
 }
 
 export function renderDashboard() {

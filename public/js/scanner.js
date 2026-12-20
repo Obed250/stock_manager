@@ -22,7 +22,7 @@ const LOCK_HOLD_MS = 240;
 const FRONT_CAMERA_RE = /\b(front|user|selfie)\b|facing\s+front/i;
 const REAR_CAMERA_RE = /\b(back|rear|environment)\b|facing\s+back/i;
 const AUX_LENS_RE =
-  /ultra[\s-]?wide|0\.5x|macro|telephoto|\btele\b|\bdepth\b|\btof\b|mono|infrared|\bir\b|wide[\s-]?angle/i;
+  /ultra[\s-]?wide|super[\s-]?macro|close[\s-]?up|0\.[56]x|macro|telephoto|periscope|\btele\b|\b(?:2|3|5|10)x\b|\bzoom\b|\bdepth\b|\btof\b|\baux(?:iliary)?\b|mono|infrared|\bir\b|wide[\s-]?angle/i;
 const MAIN_CAMERA_RE = /\b(main|primary)\b|camera2?\s*0\b/i;
 
 let html5QrInstance = null;
@@ -831,8 +831,9 @@ export async function startScanner({
       ...baseScanConfig,
       videoConstraints: {
         ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: "environment" } }),
-        width: { ideal: 1280 },
-        height: { ideal: 720 }
+        // Keep iOS untouched at 1280x720; request sharp 1080p feed on Android main camera.
+        width: { ideal: ios ? 1280 : 1920 },
+        height: { ideal: ios ? 720 : 1080 }
       }
     });
 

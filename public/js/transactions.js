@@ -1,9 +1,9 @@
-import { buildTransactionsCsv, isSellingPriceValid } from "./analytics.js?v=12";
-import { recordExpense, recordSale, recordStockIn, removeTransaction } from "./db.js?v=12";
-import { closeModal, openConfirmModal, openModal, openScannerModal } from "./modals.js?v=12";
+import { buildTransactionsCsv, isSellingPriceValid } from "./analytics.js?v=13";
+import { recordExpense, recordSale, recordStockIn, removeTransaction } from "./db.js?v=13";
+import { closeModal, openConfirmModal, openModal, openScannerModal } from "./modals.js?v=13";
 import { markContentRevealed, renderTxTableSkeletons, swapButtonState } from "./motion.js";
 import { paginateItems, renderPagination } from "./pagination.js";
-import { state } from "./state.js?v=12";
+import { state } from "./state.js?v=13";
 import {
   $,
   capitalize,

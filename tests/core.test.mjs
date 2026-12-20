@@ -218,9 +218,19 @@ test("scanner helpers detect iOS, size wide 1D qrbox, compute zoom presets, and 
     { id: "s-front", label: "Front Camera" },
     { id: "s-uw", label: "Back Ultra Wide Camera" },
     { id: "s-macro", label: "Back Macro Camera" },
+    { id: "s-tele", label: "Back Telephoto 3x Camera" },
     { id: "s-main", label: "Back Camera" }
   ];
   assert.equal(selectPreferredAndroidCamera(samsungCameras)?.id, "s-main");
+
+  const multiZoomCameras = [
+    { id: "m-periscope", label: "camera2 4, facing back periscope 5x zoom" },
+    { id: "m-supermacro", label: "camera2 3, facing back super macro" },
+    { id: "m-uw", label: "camera2 2, facing back 0.6x" },
+    { id: "m-aux", label: "camera2 5, facing back auxiliary" },
+    { id: "m-main", label: "camera2 0, facing back" }
+  ];
+  assert.equal(selectPreferredAndroidCamera(multiZoomCameras)?.id, "m-main");
 
   // Unlabeled cameras (before permission grant) return null so facingMode fallback is used
   assert.equal(selectPreferredAndroidCamera([{ id: "c1", label: "" }, { id: "c2", label: "" }]), null);
